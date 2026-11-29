@@ -1,0 +1,57 @@
+# Section 6: Comparative Analysis
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+
+## ARIMA Results Comparison
+
+<!-- Case brief IV.A: compare model orders, evidence of serial dependence and residual adequacy. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below sed do eiusmod the ARIMA results side by side.
+
+```{r compare-arima-table}
+tbl_placeholder(
+  caption = "ARIMA comparison of the two companies",
+  columns = c("Dimension", "Emperador", "Ginebra San Miguel"),
+  stub    = tibble(dimension = c("Model order", "Serial dependence", "Residual adequacy"))
+)
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+
+## GARCH Results Comparison
+
+<!-- Case brief IV.A: compare selected specifications, persistence and possible asymmetry. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below ut labore the GARCH results side by side.
+
+```{r compare-garch-table}
+tbl_placeholder(
+  caption = "GARCH comparison of the two companies",
+  columns = c("Dimension", "Emperador", "Ginebra San Miguel"),
+  stub    = tibble(dimension = c("Selected specification", "Error distribution",
+                                 "Volatility persistence", "Asymmetry"))
+)
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+## Forecast Volatility Comparison
+
+<!-- Case brief IV.A: compare forecast volatility. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The figure below magna aliqua the two forecast paths on one scale.
+
+```{r compare-forecast-plot, fig.height=4, fig.cap="30-trading-day volatility forecasts of Emperador and Ginebra San Miguel"}
+fig_placeholder("EMI and GSMI forecast volatility overlay")
+```
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+
+## Shared Industry Context
+
+<!-- Case brief IV.A: relate similarities and differences to the shared industry where reasonable, without claiming causation. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.
+
+Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed quia non numquam eius modi tempora incidunt ut labore et dolore magnam aliquam quaerat voluptatem.
+

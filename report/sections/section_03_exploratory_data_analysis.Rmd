@@ -1,0 +1,45 @@
+# Section 3: Exploratory Data Analysis
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+
+## Descriptive Statistics
+
+<!-- Case brief I.C: report relevant descriptive statistics of the log returns. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below adipiscing the descriptive statistics of both return series.
+
+```{r eda-descriptive-table}
+tbl_placeholder(
+  caption = "Descriptive statistics of daily log returns",
+  columns = c("Ticker", "N", "Mean", "Median", "Min", "Max", "SD", "Skewness", "Excess kurtosis"),
+  stub    = tibble(ticker = c("EMI", "GSMI"))
+)
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. The figures below excepteur the shape of each distribution.
+
+```{r eda-distributions, fig.height=3.5, fig.cap=c("Emperador (EMI): distribution of daily log returns", "Ginebra San Miguel (GSMI): distribution of daily log returns")}
+fig_placeholder("EMI return distribution")
+fig_placeholder("GSMI return distribution")
+```
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam eaque ipsa quae ab illo inventore veritatis.
+
+## Stationarity Tests
+
+<!-- Case brief I.C: ADF and KPSS tests. State the null hypothesis of each, report the result, and explain the implications for modelling. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The Augmented Dickey-Fuller null hypothesis lorem ipsum dolor sit amet, whereas the KPSS null hypothesis consectetur adipiscing elit. The table below sed do eiusmod both results.
+
+```{r eda-stationarity-table}
+tbl_placeholder(
+  caption = "ADF and KPSS tests on daily log returns",
+  columns = c("Ticker", "Test", "Null hypothesis", "Statistic", "p-value", "Decision"),
+  stub    = tibble(ticker = rep(c("EMI", "GSMI"), each = 2), test = rep(c("ADF", "KPSS"), 2))
+)
+```
+
+Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.
+
+Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit. Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam.
+

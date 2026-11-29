@@ -1,0 +1,127 @@
+# Section 4: ARIMA
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+
+## Candidate Model Identification
+
+### ACF and PACF Analysis
+
+<!-- Case brief II.A: examine the ACF and PACF of each return series to identify plausible specifications. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The figures below sed do eiusmod the autocorrelation structure of each return series.
+
+```{r arima-acf-pacf, fig.height=3.5, fig.cap=c("Emperador (EMI): ACF and PACF of daily log returns", "Ginebra San Miguel (GSMI): ACF and PACF of daily log returns")}
+fig_placeholder("EMI ACF and PACF")
+fig_placeholder("GSMI ACF and PACF")
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+
+### Expected Specifications and Order Selection
+
+<!-- Case brief II.A: write out the expected specification for each company and explain p, d and q. Justify any differencing from the evidence. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The expressions below ut labore the expected specification of each company:
+
+$$
+\text{[Equation placeholder: expected ARIMA specification, EMI]}
+$$
+
+$$
+\text{[Equation placeholder: expected ARIMA specification, GSMI]}
+$$
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+## Model Estimation and Selection
+
+### Candidate Model Comparison
+
+<!-- Case brief II.B: compare candidates using selection evidence and financial reasoning, not one criterion alone. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below magna aliqua the candidate specifications.
+
+```{r arima-candidate-table}
+tbl_placeholder(
+  caption = "ARIMA candidate models: selection evidence",
+  columns = c("Ticker", "Model", "Log-likelihood", "AIC", "BIC", "Ljung-Box p-value"),
+  stub    = tibble(ticker = rep(c("EMI", "GSMI"), each = 3),
+                   model  = rep(c("Candidate A", "Candidate B", "Candidate C"), 2))
+)
+```
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+
+### Selected Models and Coefficient Estimates
+
+<!-- Case brief II.B: tabulate the selected models with AIC or BIC, interpret coefficients and significance, and explain departures from the expected model. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The two tables below ut enim the selected models and their estimates.
+
+```{r arima-selected-tables}
+tbl_placeholder(
+  caption = "Selected ARIMA models",
+  columns = c("Ticker", "Order (p,d,q)", "AIC", "BIC"),
+  stub    = tibble(ticker = c("EMI", "GSMI"))
+)
+
+tbl_placeholder(
+  caption = "Selected ARIMA models: coefficient estimates",
+  columns = c("Ticker", "Term", "Estimate", "Std. error", "Statistic", "p-value"),
+  stub    = tibble(ticker = rep(c("EMI", "GSMI"), each = 2),
+                   term   = rep(c("Term A", "Term B"), 2))
+)
+```
+
+Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores.
+
+## Residual Diagnostics and Model Adequacy
+
+### Residual Plots and Residual ACF
+
+<!-- Case brief II.C: present residual plots and the residual ACF. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The figures below quis nostrud the residuals of each selected model.
+
+```{r arima-residual-plots, fig.height=3.5, fig.cap=c("Emperador (EMI): ARIMA residuals over time and residual ACF", "Ginebra San Miguel (GSMI): ARIMA residuals over time and residual ACF")}
+fig_placeholder("EMI residuals and residual ACF")
+fig_placeholder("GSMI residuals and residual ACF")
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+
+### Serial Correlation
+
+<!-- Case brief II.C: Ljung-Box test for remaining serial correlation. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below ullamco laboris the Ljung-Box results.
+
+```{r arima-ljung-box-table}
+tbl_placeholder(
+  caption = "Ljung-Box test on ARIMA residuals",
+  columns = c("Ticker", "Lag", "Q statistic", "df", "p-value", "Decision"),
+  stub    = tibble(ticker = c("EMI", "GSMI"))
+)
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+### Residual Distribution and Variance
+
+<!-- Case brief II.C: examine the residual distribution; note non-normality or changing variance. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The figures below nisi ut aliquip the distribution of the residuals.
+
+```{r arima-residual-distribution, fig.height=3.5, fig.cap=c("Emperador (EMI): distribution of ARIMA residuals", "Ginebra San Miguel (GSMI): distribution of ARIMA residuals")}
+fig_placeholder("EMI residual distribution")
+fig_placeholder("GSMI residual distribution")
+```
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+
+### Adequacy of the Conditional Mean
+
+<!-- Case brief II.C: conclude from diagnostics, not only fit statistics. If there is volatility clustering or ARCH effects, explain why a volatility model may be needed. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed quia non numquam eius modi tempora incidunt ut labore et dolore magnam aliquam quaerat voluptatem.
+

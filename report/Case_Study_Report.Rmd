@@ -1,0 +1,244 @@
+---
+title: "Can They Hold Their Liquor? Forecasting 30-Trading-Day Volatility for Emperador and Ginebra San Miguel Returns with ARIMA–GARCH Models, 2016–2025"
+author:
+  - 'Macayan, Adrian Denzel\*'
+  - Miranda, Lara Stephanie
+  - Olaco, Tiarra
+  - Roa, Marco Antonio
+date: "10 December 2026"
+toc-title: "Table of Contents"
+bibliography: Case-2-Bibliography.bib
+csl: apa.csl
+nocite: '@*'
+knit: (function(input, ...) { out <- file.path(dirname(input), "..", "output"); dir.create(out, showWarnings = FALSE); rmarkdown::render(input, output_dir = normalizePath(out), envir = globalenv(), ...) })
+output:
+  pdf_document:
+    toc: true
+    toc_depth: 4
+    includes:
+      in_header: cover.tex
+  html_document:
+    toc: true
+    toc_depth: 4
+    pandoc_args: "--strip-comments"
+---
+
+```{r setup, echo=FALSE}
+if (!requireNamespace("pacman", quietly = TRUE)) {
+  install.packages("pacman")
+}
+
+pacman::p_load(
+  tidyverse,
+  lubridate,
+  quantmod,
+  zoo,
+  readxl,
+  here
+)
+
+# knitr setup
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 12,
+  fig.height = 4.5
+)
+
+# Every plot is written as its own paragraph. Pandoc turns a lone image into a numbered, captioned figure, but images of one chunk that sit in the same paragraph would lose their captions.
+plot_hook <- knitr::knit_hooks$get("plot")
+if (is.function(plot_hook)) {
+  knitr::knit_hooks$set(plot = function(x, options) paste0("\n\n", plot_hook(x, options), "\n\n"))
+}
+
+# shared settings and helpers
+alpha <- 0.05                                    # significance level
+
+fmt_p <- function(p) if_else(is.na(p), NA_character_,
+                             if_else(p < 0.0001, "<0.0001", as.character(signif(p, 3))))
+
+tex_escape <- function(s) {
+  s <- as.character(s)
+  s <- gsub("\\", "\001", s, fixed = TRUE)
+  s <- gsub("([&%$#_{}])", "\\\\\\1", s)
+  s <- gsub("~", "\\textasciitilde{}", s, fixed = TRUE)
+  s <- gsub("^", "\\textasciicircum{}", s, fixed = TRUE)
+  s <- gsub("\u2248", "$\\approx$", s, fixed = TRUE)
+  gsub("\001", "\\textbackslash{}", s, fixed = TRUE)
+}
+
+fit_kable <- function(x, caption = NULL, align = NULL, col.names = NULL, ...,
+                      header_width = 12, text_width_pt = 460, full_width = FALSE, rule_after = NULL, min_width = 0.8) {
+  if (!knitr::is_latex_output()) { # HTML and plain markdown: an ordinary kable
+    args <- list(x, caption = caption)
+    if (!is.null(align)) args$align <- align
+    if (!is.null(col.names)) args$col.names <- col.names
+    return(do.call(knitr::kable, c(args, list(...))))
+  }
+  # pandoc loads booktabs and array only for tables it writes itself, so register them here
+  knitr::knit_meta_add(list(rmarkdown::latex_dependency(c("booktabs", "array", "float"))))
+  x <- as.data.frame(x, stringsAsFactors = FALSE)
+  has_rn <- !identical(rownames(x), as.character(seq_len(nrow(x))))
+  rn  <- if (has_rn) rownames(x) else character(0)
+  hdr <- if (is.null(col.names) || all(is.na(col.names))) colnames(x) else col.names
+  is_num <- vapply(x, is.numeric, logical(1))
+  is_chr <- vapply(x, function(v) is.character(v) || is.factor(v), logical(1))
+
+  # alignment of the data columns
+  al <- if (is.null(align)) ifelse(is_num, "r", "l") else align
+  if (length(al) == 1 && nchar(al) > 1) al <- strsplit(al, "")[[1]]
+  al <- rep_len(al, ncol(x))
+
+  # widest cell (characters) and longest unbreakable piece of each column, before escaping.
+  # Text may break at spaces and after underscores.
+  raw <- lapply(x, function(v) if (is.numeric(v)) format(v, digits = getOption("digits")) else as.character(v))
+  cell_w <- vapply(raw, function(s) max(c(0, nchar(s)), na.rm = TRUE), numeric(1))
+  piece_w <- vapply(raw, function(s) {
+    p <- unlist(strsplit(s[!is.na(s)], "[ _]+"))
+    max(c(0, nchar(p)))
+  }, numeric(1))
+
+  # long headers wrap at spaces and after underscores
+  wrap_hdr <- function(s) {
+    if (is.na(s) || !nzchar(s)) return("")
+    gsub("_ ", "_", strwrap(gsub("_", "_ ", s, fixed = TRUE), width = header_width), fixed = TRUE)
+  }
+  hdr_lines <- lapply(hdr, wrap_hdr)
+  hdr_w <- vapply(hdr_lines, function(l) max(c(0, nchar(l))), numeric(1))
+  hdr_tex <- vapply(seq_along(hdr_lines), function(j) {
+    l <- tex_escape(hdr_lines[[j]])
+    if (length(l) < 2) return(paste(l, collapse = ""))
+    sprintf("\\shortstack[%s]{%s}", switch(al[j], r = "r", c = "c", "l"), paste(l, collapse = "\\\\ "))
+  }, character(1))
+
+  # escape text cells (and let long text break after an underscore) and row names
+  for (j in which(is_chr)) x[[j]] <- gsub("\\_", "\\_\\allowbreak{}", tex_escape(x[[j]]), fixed = TRUE)
+  if (has_rn) rownames(x) <- tex_escape(rn)
+
+  # Long text columns get a fixed width, so the text wraps, when the table would otherwise be too wide.
+  # A wrapped column is never narrower than its longest unbreakable piece.
+  nat <- 5.2 * pmax(cell_w, hdr_w) + 12 # about this many points per column at 10 pt
+  if (has_rn) nat <- c(5.2 * max(c(0, nchar(rn))) + 12, nat)
+  off  <- as.integer(has_rn)
+  has_space <- vapply(raw, function(s) any(grepl(" ", s, fixed = TRUE)), logical(1))
+  cand <- which(is_chr & cell_w > 12 & (has_space | cell_w > 30))   # wordy text only
+  
+  if (sum(nat) > text_width_pt && length(cand)) {
+    floor_w <- 5.4 * pmax(piece_w[cand], hdr_w[cand]) + 12
+    room    <- text_width_pt - sum(nat[-(cand + off)])
+    want    <- room * cell_w[cand] / sum(cell_w[cand])
+    w       <- pmax(want, floor_w, 40)
+    for (i in seq_along(cand)) {
+      al[cand[i]] <- sprintf(">{\\raggedright\\arraybackslash}p{%dpt}", round(w[i] - 12))
+    }
+  }
+
+  # rule_after: row numbers after which a horizontal rule is drawn (to separate groups of rows)
+  linesep <- if (is.null(rule_after)) "" else ifelse(seq_len(nrow(x)) %in% rule_after, "\\midrule", "")
+  k <- knitr::kable(x, format = "latex", booktabs = TRUE, linesep = linesep, escape = FALSE,
+                    caption = if (is.null(caption)) NULL else tex_escape(caption), label = NA, position = "H",
+                    align = al, col.names = hdr_tex, ...)
+
+  # scale the table down, never up, if it is still wider than the text
+  # (first \begin{tabular} and last \end{tabular} are the table itself)
+  splice <- function(s, pat, ins, last = FALSE, after = FALSE) {
+    hits <- gregexpr(pat, s, fixed = TRUE)[[1]]
+    if (hits[1] < 0) return(s)
+    p <- if (last) hits[length(hits)] else hits[1]
+    at <- if (after) p + nchar(pat) - 1L else p - 1L
+    paste0(substr(s, 1, at), ins, substr(s, at + 1L, nchar(s)))
+  }
+  # full_width = TRUE: a short table is stretched to the full text width (tabular* with fill between the
+  # columns) instead of being left narrow; a table too wide for that is scaled down as described above
+  open <- regexpr("\\\\begin\\{tabular\\}(\\[[a-z]\\])?\\{", k[1])
+  # A table that fits is spread out to the width estimated for it (at least min_width of the text width,
+  # all of it if full_width). The estimate runs a little above the true width, so the table never overflows.
+  tbl_frac <- if (full_width) 1 else max(min_width, sum(nat) / text_width_pt)
+  if (sum(nat) <= text_width_pt && open > 0) {
+    k2 <- paste0(substr(k[1], 1, open - 1L),
+                 sprintf("\\begin{tabular*}{%.2f\\linewidth}{@{\\extracolsep{\\fill}}", tbl_frac),
+                 substr(k[1], open + attr(open, "match.length"), nchar(k[1])))
+    k2 <- splice(k2, "\\end{tabular", "*", last = TRUE, after = TRUE)
+  } else {
+    k2 <- splice(k[1], "\\begin{tabular}", "\\resizebox{\\ifdim\\width>\\linewidth\\linewidth\\else\\width\\fi}{!}{")
+    k2 <- splice(k2, "\\end{tabular}", "}", last = TRUE, after = TRUE)
+  }
+  attributes(k2) <- attributes(k)
+  k2
+}
+
+# Placeholders: stand-ins until the real figures and tables exist. Replace each call with the real code, keeping the chunk's fig.cap or the table caption.
+
+# an empty dashed frame with a label, numbered and captioned like any other figure
+fig_placeholder <- function(label) {
+  ggplot() +
+    annotate("rect", xmin = 0, xmax = 1, ymin = 0, ymax = 1,
+             fill = "grey96", colour = "grey55", linetype = "dashed") +
+    annotate("text", x = 0.5, y = 0.5, label = paste0("GRAPH PLACEHOLDER\n", label),
+             size = 5, lineheight = 1.4, colour = "grey25") +
+    theme_void()
+}
+
+# a table with its intended column layout; stub holds the leading column(s), every other cell reads "lorem"
+tbl_placeholder <- function(caption, columns, stub) {
+  stub  <- as.data.frame(stub)
+  cells <- matrix("lorem", nrow = nrow(stub), ncol = length(columns) - ncol(stub))
+  fit_kable(cbind(stub, as.data.frame(cells)), caption = caption, col.names = columns,
+            full_width = TRUE)
+}
+```
+
+```{r figure-placement, results='asis'}
+# Plots are numbered "Figure N" through their captions (fig.cap). In the PDF they are pinned where they are written, as the tables are, so no figure floats above the heading it belongs under.
+if (knitr::is_latex_output()) {
+  knitr::knit_meta_add(list(rmarkdown::latex_dependency("float")))
+  cat("\\floatplacement{figure}{H}\n")
+}
+```
+
+<style>
+/* HTML only (the PDF numbers its figures itself): "Figure 1: ...", "Figure 2: ..." in the order they appear */
+body { counter-reset: figure; }
+p.caption::before { counter-increment: figure; content: "Figure " counter(figure) ": "; }
+/* figure and table captions are centred */
+p.caption, caption { text-align: center; }
+</style>
+
+```{r date_setup}
+start_date <- ymd("2015-12-01")
+end_date   <- ymd("2025-12-31")
+```
+
+# Executive Summary
+
+lorem ipsum dolor sit amet consectetur adipiscing elit laborum eu voluptate in cupidatat consectetur eos laborum dolor provident magna laboris possimus dolorum sed quidem ut ut quo nulla ipsum ut dolor reprehenderit ut iusto ducimus qui velit in minus nostrud nam pariatur eos pariatur expedita ducimus sunt excepturi qui quod placeat exercitation voluptas adipiscing nam est qui in in eum cumque commodo eiusmod culpa fuga magna eligendi id anim commodo atque tempor harum quis id animi quibusdam quas at qui consequat duis cupidatat cum ea dolorum iusto culpa aliquip soluta voluptas accusamus voluptas at dolor id iusto id vero voluptate quod id quibusdam omnis cumque sint est irure aute nisi deserunt dolor voluptas mollit libero labore est reprehenderit facilis vero facere ducimus sint excepturi atque optio deserunt do aliquip sed imperdiet fuga expedita do similique quibusdam minus occaecat deleniti anim ex deleniti excepteur ducimus rerum eligendi praesentium id sit dolores similique possimus facere soluta facere maxime fuga dolorum ex sit autem aut sit placeat esse laborum est adipiscing est dolor tempore irure velit nam voluptas elit exercitation non dignissimos facere accusamus accusamus ducimus exercitation et assumenda exercitation soluta fugiat pariatur magna esse at officia fuga harum elit dignissimos dolor distinctio in ipsum eligendi odio et minim tempor qui officia qui duis minus sed enim culpa quibusdam consequat exercitation consequat provident quas quis accusamus officia facere officia aute eos irure id aute culpa occaecat culpa consectetur autem dolore velit aliquip cupiditate id temporibus atque ducimus in aliquip dolore sunt nulla aliqua pariatur reprehenderit et non qui occaecat laborum pariatur velit minus nulla nostrud enim assumenda et pariatur cupidatat aute nobis sunt velit non consequatur quibusdam provident tempor molestias ducimus aut pariatur dolorum in vel quidem commodo anim commodo ut et maxime ipsum provident qui quas laboris anim optio voluptas consequat id consequat facilis dolor officia esse expedita voluptas laboris pariatur est fugiat officia molestias dolore fuga corrupti placeat autem ut non id praesentium et magna minus quod lorem quos et sunt eum veniam est sint voluptas commodo harum culpa id est autem quas do voluptas laboris atque ut molestias eos voluptas
+
+lorem ipsum dolor sit amet consectetur adipiscing elit laborum eu voluptate in cupidatat consectetur eos laborum dolor provident magna laboris possimus dolorum sed quidem ut ut quo nulla ipsum ut dolor reprehenderit ut iusto ducimus qui velit in minus nostrud nam pariatur eos pariatur expedita ducimus sunt excepturi qui quod placeat exercitation voluptas adipiscing nam est qui in in eum cumque commodo eiusmod culpa fuga magna eligendi id anim commodo atque tempor harum quis id animi quibusdam quas at qui consequat duis cupidatat cum ea dolorum iusto culpa aliquip soluta voluptas accusamus voluptas at dolor id iusto id vero voluptate quod id quibusdam omnis cumque sint est irure aute nisi deserunt dolor voluptas mollit libero labore est reprehenderit facilis vero facere ducimus sint excepturi atque optio deserunt do aliquip sed imperdiet fuga expedita do similique quibusdam minus occaecat deleniti anim ex deleniti excepteur ducimus rerum eligendi praesentium id sit dolores similique possimus facere soluta facere maxime fuga dolorum ex sit autem aut sit placeat esse laborum est adipiscing est dolor tempore irure velit nam voluptas elit exercitation non dignissimos facere accusamus accusamus ducimus exercitation et assumenda exercitation soluta fugiat pariatur magna esse at officia fuga harum elit dignissimos dolor distinctio in ipsum eligendi odio et minim tempor qui officia qui duis minus sed enim culpa quibusdam consequat exercitation consequat provident quas quis accusamus officia facere officia aute eos irure id aute culpa occaecat culpa consectetur autem dolore velit aliquip cupiditate id temporibus atque ducimus in aliquip dolore sunt nulla aliqua pariatur reprehenderit et non qui occaecat laborum pariatur velit minus nulla nostrud enim assumenda et pariatur cupidatat aute nobis sunt velit non consequatur quibusdam provident tempor molestias ducimus aut pariatur dolorum in vel quidem commodo anim commodo ut et maxime ipsum provident qui quas laboris anim optio voluptas consequat id consequat facilis dolor officia esse expedita voluptas laboris pariatur est fugiat officia molestias dolore fuga corrupti placeat autem ut non id praesentium et magna minus quod lorem quos et sunt eum veniam est sint voluptas commodo harum culpa id est autem quas do voluptas laboris atque ut molestias eos voluptas
+
+\newpage
+
+```{r include-section-01, child = "sections/section_01_introduction.Rmd"}
+```
+
+```{r include-section-02, child = "sections/section_02_data.Rmd"}
+```
+
+```{r include-section-03, child = "sections/section_03_exploratory_data_analysis.Rmd"}
+```
+
+```{r include-section-04, child = "sections/section_04_arima.Rmd"}
+```
+
+```{r include-section-05, child = "sections/section_05_garch.Rmd"}
+```
+
+```{r include-section-06, child = "sections/section_06_comparative_analysis.Rmd"}
+```
+
+```{r include-section-07, child = "sections/section_07_financial_conclusion.Rmd"}
+```
+
+# References
+
+<div id="refs"></div>

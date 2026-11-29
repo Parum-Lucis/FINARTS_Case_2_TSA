@@ -1,0 +1,201 @@
+# Section 5: GARCH
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+
+## ARCH Effects
+
+### Volatility Clustering
+
+<!-- Case brief III.A: examine the returns and/or ARIMA residuals for volatility clustering. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The figures below sed do eiusmod the evidence of volatility clustering.
+
+```{r garch-clustering, fig.height=3.5, fig.cap=c("Emperador (EMI): squared ARIMA residuals", "Ginebra San Miguel (GSMI): squared ARIMA residuals")}
+fig_placeholder("EMI volatility clustering")
+fig_placeholder("GSMI volatility clustering")
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+
+### ARCH-LM Test
+
+<!-- Case brief III.A: state the null hypothesis, report the result, and say whether it supports modelling conditional variance. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The null hypothesis ut labore et dolore magna aliqua. The table below ut enim the results.
+
+```{r garch-arch-lm-table}
+tbl_placeholder(
+  caption = "ARCH-LM test",
+  columns = c("Ticker", "Lags", "LM statistic", "df", "p-value", "Decision"),
+  stub    = tibble(ticker = c("EMI", "GSMI"))
+)
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+## Model Specifications
+
+<!-- Case brief III.B: state the mean and variance specification and the error distribution of each model. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The mean equation below quis nostrud exercitation:
+
+$$
+\text{[Equation placeholder: mean equation]}
+$$
+
+### sGARCH with Normal Errors
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit [@lorem2024].
+
+$$
+\text{[Equation placeholder: sGARCH variance equation, normal errors]}
+$$
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+
+### sGARCH with Standardized Student-t Errors
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+
+$$
+\text{[Equation placeholder: sGARCH error distribution, standardized Student-t]}
+$$
+
+Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit.
+
+### Asymmetric GARCH (eGARCH or GJR-GARCH)
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+
+$$
+\text{[Equation placeholder: asymmetric variance equation]}
+$$
+
+Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit.
+
+## Model Comparison and Selection
+
+### Information Criteria and Convergence
+
+<!-- Case brief III.B: compare information criteria, convergence and diagnostic evidence. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below magna aliqua the fit of each specification.
+
+```{r garch-comparison-table}
+tbl_placeholder(
+  caption = "GARCH-family models: information criteria, convergence and diagnostics",
+  columns = c("Ticker", "Model", "Log-likelihood", "AIC", "BIC", "Converged", "ARCH-LM p-value"),
+  stub    = tibble(ticker = rep(c("EMI", "GSMI"), each = 3),
+                   model  = rep(c("sGARCH-N", "sGARCH-t", "Asymmetric"), 2))
+)
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+
+### Parameter Estimates and Significance
+
+<!-- Case brief III.B: compare parameter significance and interpret the relevant parameters. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The two tables below ut enim the parameter estimates of each company.
+
+```{r garch-parameter-tables}
+garch_terms <- tibble(parameter = c("mu", "omega", "alpha", "beta", "gamma", "shape"))
+
+tbl_placeholder(
+  caption = "Emperador (EMI): GARCH parameter estimates and p-values",
+  columns = c("Parameter", "sGARCH-N", "sGARCH-t", "Asymmetric"),
+  stub    = garch_terms
+)
+
+tbl_placeholder(
+  caption = "Ginebra San Miguel (GSMI): GARCH parameter estimates and p-values",
+  columns = c("Parameter", "sGARCH-N", "sGARCH-t", "Asymmetric"),
+  stub    = garch_terms
+)
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+### Volatility Persistence and Asymmetry
+
+<!-- Case brief III.B: interpret persistence and, where applicable, asymmetric responses to positive and negative shocks. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below ullamco laboris the persistence and asymmetry measures.
+
+```{r garch-persistence-table}
+tbl_placeholder(
+  caption = "Volatility persistence and asymmetry",
+  columns = c("Ticker", "Model", "Persistence", "Half-life (days)", "Asymmetry", "p-value"),
+  stub    = tibble(ticker = rep(c("EMI", "GSMI"), each = 3),
+                   model  = rep(c("sGARCH-N", "sGARCH-t", "Asymmetric"), 2))
+)
+```
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+
+### Preferred Specification
+
+<!-- Case brief III.B: explain why the final model is preferred; the lowest information criterion alone is not enough. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.
+
+## Diagnostic Checks
+
+<!-- Case brief III.C: check standardized and squared standardized residuals for remaining serial correlation and ARCH effects. -->
+
+### Standardized Residuals
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The figures below nisi ut aliquip the standardized residuals.
+
+```{r garch-std-residuals, fig.height=3.5, fig.cap=c("Emperador (EMI): standardized and squared standardized residuals", "Ginebra San Miguel (GSMI): standardized and squared standardized residuals")}
+fig_placeholder("EMI standardized residuals")
+fig_placeholder("GSMI standardized residuals")
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+
+### Remaining Serial Correlation and ARCH Effects
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below commodo consequat the test results.
+
+```{r garch-diagnostics-table}
+tbl_placeholder(
+  caption = "Diagnostics of the selected GARCH models",
+  columns = c("Ticker", "Test", "Statistic", "p-value", "Decision"),
+  stub    = tibble(ticker = rep(c("EMI", "GSMI"), each = 3),
+                   test   = rep(c("Ljung-Box, residuals", "Ljung-Box, squared residuals",
+                                  "ARCH-LM"), 2))
+)
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+## 30-Trading-Day Volatility Forecast
+
+### Forecast Results
+
+<!-- Case brief III.C: produce a 30-trading-day-ahead forecast with the selected model, shown in a table and/or figure. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table and figures below sed do eiusmod the forecasts.
+
+```{r garch-forecast-table}
+tbl_placeholder(
+  caption = "30-trading-day-ahead volatility forecasts (selected horizons)",
+  columns = c("Horizon (trading days)", "EMI forecast volatility", "GSMI forecast volatility"),
+  stub    = tibble(horizon = c("1", "5", "10", "20", "30"))
+)
+```
+
+```{r garch-forecast-plots, fig.height=3.5, fig.cap=c("Emperador (EMI): 30-trading-day volatility forecast", "Ginebra San Miguel (GSMI): 30-trading-day volatility forecast")}
+fig_placeholder("EMI volatility forecast")
+fig_placeholder("GSMI volatility forecast")
+```
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+
+### Forecast Interpretation and Uncertainty
+
+<!-- Case brief III.C: state what the forecast represents, explain the main pattern, and discuss market risk while acknowledging uncertainty. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed quia non numquam eius modi tempora incidunt ut labore et dolore magnam aliquam quaerat voluptatem.
+

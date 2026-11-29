@@ -1,0 +1,426 @@
+# Section 2: Data
+
+This study uses daily share prices of two spirits producers listed on the Philippine Stock Exchange (PSE): Emperador Inc. (EMI) and Ginebra San Miguel Inc. (GSMI). Both are studied over the same ten-year window, 1 January 2016 to 31 December 2025, at daily frequency. This section records where the prices come from, reads the two files, explains how missing prices and price adjustments are handled, and builds the daily log returns that the later sections model.
+
+## Data Source
+
+Both price series are exports of daily price history from LSEG Workspace [@lseg_prices_2026], one Excel file for each company, requested in Philippine pesos under the instrument codes EMI.PS and GSMI.PS and downloaded on 28 November 2026. Using one provider and one report layout for both companies keeps the definitions of dates, fields and units the same. Each file lists, by exchange date, the closing, opening, lowest and highest price, the change on the previous close, and the volume and value traded. The variable we use is the daily closing price, from which the returns are built. The other price fields and the percentage change are used only to check the data, and the volume to support those checks. The table below describes the two files; the frequency and export window are read from the header of each file.
+
+```{r data-load}
+sample_start <- ymd("2016-01-01")        # sample window; end_date (31 Dec 2025) is set in the main file
+company_info <- tibble(
+  ticker  = c("EMI", "GSMI"),
+  company = c("Emperador", "Ginebra San Miguel"),
+  file    = c("EMI_Dec2015_Dec2025.xlsx", "GSMI_Dec2015_Dec2025.xlsx")
+)
+
+# An LSEG price-history export has a block of statistics above the price table, and the table starts on a different row in each file, so the header row is located by its first cell.
+load_lseg <- function(file) {
+  sheet <- read_excel(here::here("data", "raw", file), col_names = FALSE, col_types = "text",
+                      .name_repair = "minimal")
+  sheet <- as.data.frame(sheet)
+  first_col <- sheet[[1]]
+  # value of a "Label: value" line in the file header
+  header_value <- function(label) {
+    line <- first_col[which(startsWith(first_col, paste0(label, ":")))[1]]
+    trimws(sub("^[^:]*:", "", line))
+  }
+  header_row <- which(first_col == "Exchange Date")[1]
+
+  prices <- sheet[(header_row + 1):nrow(sheet), 1:8]
+  names(prices) <- c("date", "close", "net", "pct_change", "open", "low", "high", "volume")
+  prices <- prices |>
+    filter(!is.na(date)) |>
+    mutate(across(everything(), as.numeric),
+           date = as.Date(date, origin = "1899-12-30")) |>      # Excel serial day numbers
+    arrange(date) |>
+    as_tibble()
+
+  list(prices = prices, interval = header_value("Interval"), window = header_value("History Period"))
+}
+
+loaded <- setNames(lapply(company_info$file, load_lseg), company_info$ticker)
+
+# the study needs daily data: stop the knit if a file was exported at another frequency
+stopifnot("Both price files must be daily exports" =
+            all(vapply(loaded, \(x) x$interval, character(1)) == "Daily"))
+
+raw_prices <- bind_rows(lapply(loaded, \(x) x$prices), .id = "ticker") |>
+  left_join(select(company_info, ticker, company), by = "ticker")
+
+# formatting helpers for the text and tables of this section
+fmt_date <- function(d) paste(day(d), format(d, "%b %Y"))
+fmt_long <- function(d) paste(day(d), format(d, "%B %Y"))
+fmt_n    <- function(x) format(x, big.mark = ",", trim = TRUE)
+fmt_2    <- function(x) formatC(x, format = "f", digits = 2, big.mark = ",")
+```
+
+```{r data-source-table}
+company_info |>
+  transmute(
+    company,
+    code      = paste0(ticker, ".PS"),
+    file,
+    variable  = "Close (PHP)",
+    frequency = vapply(loaded, \(x) x$interval, character(1)),
+    # the header gives the window as "01-Dec-2015 - 31-Dec-2025"
+    window    = vapply(loaded, \(x) paste(fmt_date(dmy(strsplit(x$window, " - ")[[1]])), collapse = " to "), character(1))
+  ) |>
+  fit_kable(caption = "Price series: company, instrument code, file, variable, frequency and export window",
+            col.names = c("Company", "Code", "File", "Variable", "Frequency", "Export window"),
+            full_width = TRUE)
+```
+
+Both files are daily, as the study requires, and both run to the end of the window. They differ in where they start: the Emperador export begins on 1 December 2015 and the Ginebra export on 15 December 2015. December 2015 is needed only to supply a last closing price for that year, from which the first return of 2016 is computed, so the later start does not shorten the sample.
+
+## Data Input
+
+Each export opens with a block of summary statistics, and the price table begins further down, on a different row in each file. The loading code therefore finds the row labelled "Exchange Date", reads the table below it, converts Excel day numbers to dates and sorts the rows from oldest to newest. Cells that the export leaves empty stay missing at this stage. The two tables below show what was loaded: a summary of each file, followed by the first five dates that both files list.
+
+```{r data-input-tables}
+file_summary <- raw_prices |>
+  group_by(ticker) |>
+  summarise(
+    rows     = n(),
+    first    = min(date),
+    last     = max(date),
+    no_price = sum(is.na(close)),
+    low      = min(close, na.rm = TRUE),
+    average  = mean(close, na.rm = TRUE),
+    high     = max(close, na.rm = TRUE),
+    .groups  = "drop"
+  )
+
+file_summary |>
+  transmute(ticker, rows = fmt_n(rows), first = fmt_date(first), last = fmt_date(last),
+            no_price = fmt_n(no_price), low = fmt_2(low), average = fmt_2(average), high = fmt_2(high)) |>
+  fit_kable(caption = "Loaded files: rows, date range, rows without a price and closing-price summary (PHP)",
+            col.names = c("Ticker", "Rows", "First date", "Last date", "No price", "Lowest close", "Mean close", "Highest close"),
+            align = c("l", "r", "r", "r", "r", "r", "r", "r"), full_width = TRUE)
+
+# first five dates listed by both files
+first_dates <- raw_prices |>
+  filter(date >= max(file_summary$first)) |>
+  distinct(date) |>
+  arrange(date) |>
+  slice_head(n = 5) |>
+  pull(date)
+
+first_rows <- raw_prices |>
+  filter(date %in% first_dates) |>
+  select(date, ticker, close, volume) |>
+  pivot_wider(names_from = ticker, values_from = c(close, volume))
+
+first_rows |>
+  transmute(
+    date        = fmt_date(date),
+    emi_close   = if_else(is.na(close_EMI), "no price", fmt_2(close_EMI)),
+    emi_volume  = if_else(is.na(volume_EMI), "no volume", fmt_n(volume_EMI)),
+    gsmi_close  = if_else(is.na(close_GSMI), "no price", fmt_2(close_GSMI)),
+    gsmi_volume = if_else(is.na(volume_GSMI), "no volume", fmt_n(volume_GSMI))
+  ) |>
+  fit_kable(caption = "First five dates listed by both files: close (PHP) and volume (shares)",
+            col.names = c("Date", "EMI close", "EMI volume", "GSMI close", "GSMI volume"),
+            align = c("l", "r", "r", "r", "r"), full_width = TRUE)
+
+rows_of <- setNames(file_summary$rows, file_summary$ticker)
+```
+
+The Emperador file has `r fmt_n(rows_of[["EMI"]])` rows and the Ginebra file `r fmt_n(rows_of[["GSMI"]])`. The difference of `r rows_of[["EMI"]] - rows_of[["GSMI"]]` rows is the start of December 2015, which only the Emperador file covers. From `r fmt_long(max(file_summary$first))` the two files list the same exchange dates, and both end on `r fmt_long(min(file_summary$last))`, the last date either file lists in 2025. The first rows already show one important contrast. Emperador has a price on each of these five dates, with between `r fmt_n(min(first_rows$volume_EMI, na.rm = TRUE))` and `r fmt_n(max(first_rows$volume_EMI, na.rm = TRUE))` shares traded a day. Ginebra has no price on the first of them, and on the other days only `r fmt_n(min(first_rows$volume_GSMI, na.rm = TRUE))` to `r fmt_n(max(first_rows$volume_GSMI, na.rm = TRUE))` shares changed hands. The two closing prices also differ in size, which is one reason the companies are compared through returns and not through peso prices.
+
+## Preprocessing
+
+Before any row is removed, we check each file for errors that would distort a return series: repeated or weekend dates, a close outside the day's low-to-high range, and a reported percentage change that does not agree with the two closing prices behind it. We then sort the missing prices by cause and examine the basis on which each price series is stated. The checks, counts and treatments are collected in the table below.
+
+```{r data-adjustment}
+# PSE minimum price step (tick) by price range, from the exchange's board lot table
+pse_tick <- function(p) {
+  lower <- c(0, 0.01, 0.25, 0.50, 10, 20, 100, 200, 500, 1000, 2000, 5000)
+  step  <- c(0.0001, 0.001, 0.005, 0.01, 0.02, 0.05, 0.10, 0.20, 0.50, 1, 2, 5)
+  step[findInterval(p + 1e-7, lower)]
+}
+# distance in PHP from a price to the nearest whole number of price steps
+step_gap <- function(p) abs(p - round(p / pse_tick(p)) * pse_tick(p))
+# TRUE where a price is on a step, allowing PHP 0.001 for rounding (a tenth of the smallest step these stocks trade in)
+on_step <- function(p) step_gap(p) < 0.001
+
+# GSMI special cash dividends (PHP per share) by ex-date. 2022-2025: dates and amounts as listed by Morningstar.
+# 2021: amounts from the 2021 annual report; the ex-dates are the dates on which the price adjustment changes.
+special_dividends <- tibble(
+  ex_date = ymd(c("2021-05-18", "2021-08-16", "2021-11-22",
+                  "2022-03-22", "2022-05-13", "2022-08-16", "2022-11-21",
+                  "2023-03-21", "2023-05-19", "2023-08-11", "2023-11-21",
+                  "2024-03-20", "2024-05-16", "2024-08-21", "2024-11-20",
+                  "2025-03-19", "2025-05-19", "2025-08-19", "2025-11-19")),
+  dividend = c(rep(1.00, 7), rep(1.75, 5), rep(1.50, 7))
+)
+
+gsmi_traded <- raw_prices |> filter(ticker == "GSMI", !is.na(close))
+
+# Back-adjustment: every price before an ex-date is multiplied by (1 - dividend / previous traded close).
+# factor_end is the factor left on the latest closes by special dividends paid after the sample ends.
+# It is the one input not taken from a published list: it is the value that puts those closes back on PSE price steps.
+# Being the same on every date, it changes price levels but no return.
+factor_end <- 0.9791205
+
+special_dividends <- special_dividends |>
+  arrange(desc(ex_date)) |>                                  # work backwards from the latest ex-date
+  mutate(prev_close = map_dbl(ex_date, \(d) last(gsmi_traded$close[gsmi_traded$date < d])),
+         factor_after = NA_real_, factor_before = NA_real_)
+
+k <- factor_end
+for (i in seq_len(nrow(special_dividends))) {
+  special_dividends$factor_after[i] <- k
+  # k_before = k_after * (1 - D / traded previous close), where traded previous close = prev_close / k_before
+  k <- k / (1 + k * special_dividends$dividend[i] / special_dividends$prev_close[i])
+  special_dividends$factor_before[i] <- k
+}
+
+special_dividends <- special_dividends |>
+  arrange(ex_date) |>
+  # percentage points that the adjustment adds to the log return dated on the ex-date
+  mutate(added_pp = 100 * log(factor_after / factor_before))
+
+# factor in force on each GSMI date, and the price with the adjustment removed
+gsmi_factor <- c(special_dividends$factor_before, factor_end)[
+  findInterval(as.numeric(gsmi_traded$date), as.numeric(special_dividends$ex_date)) + 1]
+gsmi_unadjusted <- gsmi_traded$close / gsmi_factor
+share_on_step_unadjusted <- mean(on_step(gsmi_unadjusted))
+largest_gap <- max(step_gap(gsmi_unadjusted))
+
+# the explanation must account for every exported close; otherwise the price file has changed
+stopifnot("The GSMI special dividends no longer explain the exported prices" = share_on_step_unadjusted == 1)
+```
+
+```{r data-quality}
+# integrity checks on the rows as loaded
+integrity <- raw_prices |>
+  group_by(ticker) |>
+  summarise(
+    duplicated_dates = sum(duplicated(date)),
+    weekend_dates    = sum(wday(date, week_start = 1) > 5),
+    outside_range    = sum(close < low - 1e-6 | close > high + 1e-6, na.rm = TRUE),
+    on_step_share    = mean(on_step(close[!is.na(close)])),
+    .groups = "drop"
+  )
+
+# does the reported % change agree with the change from the previous traded close?
+pct_mismatch <- raw_prices |>
+  filter(!is.na(close)) |>
+  group_by(ticker) |>
+  mutate(own = close / lag(close) - 1) |>
+  summarise(mismatches = sum(abs(own - pct_change) > 1e-5, na.rm = TRUE), .groups = "drop")
+
+# missing prices inside the sample window, split into dates without a price for either company and for one only
+window_prices <- raw_prices |> filter(date >= sample_start, date <= end_date)
+no_price <- window_prices |> filter(is.na(close))
+closure_dates <- no_price |> count(date) |> filter(n == nrow(company_info)) |> pull(date)
+single_missing <- no_price |> filter(!date %in% closure_dates)
+
+# trading calendar: every date on which at least one of the two companies has a price
+trade_calendar <- sort(unique(raw_prices$date[!is.na(raw_prices$close)]))
+
+# GSMI's missing dates: by year, and the longest unbroken run on the trading calendar
+gsmi_missing <- single_missing |> filter(ticker == "GSMI") |> pull(date) |> sort()
+gsmi_missing_year <- table(year(gsmi_missing))
+gsmi_longest_run <- max(rle(trade_calendar %in% gsmi_missing)$lengths[rle(trade_calendar %in% gsmi_missing)$values])
+
+# one value per ticker, in the order EMI, GSMI
+by_ticker <- function(df, column) df[[column]][match(company_info$ticker, df$ticker)]
+count_by_ticker <- function(df) vapply(company_info$ticker, \(t) sum(df$ticker == t), integer(1))
+
+exchange_dates <- count_by_ticker(window_prices)
+closure_rows   <- count_by_ticker(filter(no_price, date %in% closure_dates))
+single_rows    <- count_by_ticker(single_missing)
+used_rows      <- count_by_ticker(filter(window_prices, !is.na(close)))
+adjust_dates   <- c(0L, sum(between(special_dividends$ex_date, sample_start, end_date)))
+
+quality <- tribble(
+  ~check, ~EMI, ~GSMI, ~treatment,
+  "Repeated dates", by_ticker(integrity, "duplicated_dates")[1], by_ticker(integrity, "duplicated_dates")[2], "None needed",
+  "Weekend dates", by_ticker(integrity, "weekend_dates")[1], by_ticker(integrity, "weekend_dates")[2], "None needed",
+  "Close outside the day's range", by_ticker(integrity, "outside_range")[1], by_ticker(integrity, "outside_range")[2], "None needed",
+  "Reported % change disagrees with closes", by_ticker(pct_mismatch, "mismatches")[1], by_ticker(pct_mismatch, "mismatches")[2], "None needed",
+  "Exchange dates listed, 2016-2025", exchange_dates[[1]], exchange_dates[[2]], "Starting point",
+  "No price for either company", closure_rows[[1]], closure_rows[[2]], "Removed: market closed",
+  "No price for this company only", single_rows[[1]], single_rows[[2]], "Removed, not filled",
+  "Closing prices used, 2016-2025", used_rows[[1]], used_rows[[2]], "Basis of the returns",
+  "Special-dividend adjustment dates", adjust_dates[1], adjust_dates[2], "Kept as exported"
+) |>
+  mutate(across(c(EMI, GSMI), \(x) fmt_n(as.integer(x))))
+
+price_step_row <- tibble(
+  check = "Closes on a PSE price step, as exported",
+  EMI = paste0(round(100 * by_ticker(integrity, "on_step_share")[1], 1), "%"),
+  GSMI = paste0(round(100 * by_ticker(integrity, "on_step_share")[2], 1), "%"),
+  treatment = "Explained below"
+)
+
+bind_rows(quality, price_step_row) |>
+  fit_kable(caption = "Data quality checks, missing prices and their treatment",
+            col.names = c("Check", "EMI", "GSMI", "Treatment"),
+            align = c("l", "r", "r", "l"), full_width = TRUE)
+```
+
+The first four checks find no errors in either file, so no price needed to be corrected. The missing prices are of two kinds.
+
+The first kind affects both companies at once: `r paste(fmt_long(closure_dates), collapse = " and ")` have no price for either. These were not trading days. The PSE cancelled trading on 4 January 2022 because of technical problems in connecting its trading engine to the trading front end [@pse_cancellation_2022], and there was no trading on 24 July 2024 as Typhoon Carina intensified [@adonis_pse_2024]. We remove these rows.
+
+The second kind affects Ginebra alone: on `r length(gsmi_missing)` dates it has no price or volume although Emperador traded. The export does not give a reason. We read these as days on which no Ginebra shares traded, an interpretation that fits the very small volumes in its early records. Most are early in the sample, with `r gsmi_missing_year[["2016"]]` in 2016 and `r gsmi_missing_year[["2017"]]` in 2017, and the longest unbroken run is `r gsmi_longest_run` trading days. We remove these rows and do not fill them. Carrying the last price forward would create returns of exactly zero that no trade produced, which would lower the measured variance and could distort the autocorrelations on which the ARIMA models rest. Interpolation would invent prices and use information from later dates. We also keep Emperador's observations on those dates, because each company is modelled as its own series and the two sets of models do not need matched dates. The cost is that a Ginebra return that follows a gap covers more than one trading day, and the thin trading of the early years should be kept in mind when results are read.
+
+The second issue is the basis on which prices are stated. Every Emperador close is a whole number of the PSE's minimum price steps for its price range [@pse_board_lot], as a traded price must be. Only `r sprintf("%.1f", 100 * by_ticker(integrity, "on_step_share")[2])`% of Ginebra's closes fall on a step, few enough to be chance, which indicates that its price history has been adjusted backwards. We trace the adjustment to Ginebra's special cash dividends. The ratio between the exported price and a price on a valid step stays constant for months and then changes on `r nrow(special_dividends)` ex-dividend dates by the amount that a special dividend implies. For 2022 to 2025 the ex-dates and amounts are those listed by Morningstar [@morningstar_gsmi]. For 2021 the amounts follow the declarations in the company's annual report [@gsmi_annual_2021], and the ex-dates are those on which the ratio changes. Ginebra also pays regular quarterly dividends, and in the 2022 to 2025 listing these share the ex-dates of the special ones. Each step in the ratio nevertheless matches the special amount alone, so the regular dividends are not adjusted for.
+
+To test this explanation, we start from the factor on the latest closes and step back through the special dividends. At each ex-date the factor for all earlier prices is multiplied by one minus the dividend divided by the previous traded close. Dividing each exported close by the factor in force on its date should then return a price on a PSE step. It does so for `r round(100 * share_on_step_unadjusted)`% of the `r fmt_n(length(gsmi_unadjusted))` Ginebra closes in the file: counting a price as on a step when it is within PHP 0.001 of one, the largest gap is only PHP `r sprintf("%.4f", largest_gap)`, small enough to be rounding. Two inputs come from the price data and not from a published dividend record: the three 2021 ex-dates, and the starting factor, `r sprintf("%.7f", factor_end)`, which reflects special dividends paid after the sample ends. Because the starting factor applies equally to every date, it changes the price level but no return. The table below summarises the adjustments inside the sample.
+
+```{r data-adjustment-table}
+special_dividends |>
+  group_by(dividend) |>
+  summarise(first = min(ex_date), last = max(ex_date), dates = n(),
+            low = min(added_pp), high = max(added_pp), .groups = "drop") |>
+  arrange(first) |>
+  transmute(dividend = fmt_2(dividend), first = fmt_date(first), last = fmt_date(last), dates,
+            added = paste(fmt_2(low), "to", fmt_2(high))) |>
+  fit_kable(caption = "Ginebra special cash dividends behind the price adjustment, May 2021 to November 2025",
+            col.names = c("Special dividend (PHP per share)", "First ex-date", "Last ex-date", "Ex-dates", "Added to ex-date log return (pp)"),
+            align = c("r", "r", "r", "r", "r"), full_width = TRUE, header_width = 16)
+```
+
+On each of these `r nrow(special_dividends)` dates, the log return computed from the exported series is higher than the change in the traded price by `r fmt_2(min(special_dividends$added_pp))` to `r fmt_2(max(special_dividends$added_pp))` percentage points, because the adjustment takes out the price fall associated with paying the special dividend. On all other dates the two returns are identical. We keep the exported closes: the fall expected when a share goes ex-dividend reflects cash paid out, not new information about risk, so leaving it out suits a study of volatility. For Emperador, the company's own list shows declarations of cash dividends with none titled as special [@emperador_dividends], and its closes show no sign of adjustment. The two files are therefore consistent with one rule, under which special dividends are adjusted for and regular dividends are not. The files do not record the export setting, so we report this as the pattern in the data and not as a confirmed setting of the provider. It follows that neither company's returns include regular cash dividends. Apart from the treatment of Ginebra's special-dividend dates, they measure price changes and not total returns.
+
+The figure below plots the closing prices that remain after these steps. The two panels have separate vertical scales because the price levels are far apart.
+
+```{r data-price-objects}
+company_labels  <- setNames(paste0(company_info$company, " (", company_info$ticker, ")"), company_info$ticker)
+company_colours <- setNames(c("#2a78d6", "#eb6834"), company_labels)   # same colour per company in every figure
+
+theme_report <- theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(),
+        panel.grid.major = element_line(colour = "grey90", linewidth = 0.3),
+        strip.text = element_text(face = "bold", hjust = 0),
+        plot.title = element_text(face = "bold"),
+        plot.subtitle = element_text(colour = "grey30"),
+        plot.title.position = "plot",
+        legend.position = "bottom")
+
+# cleaned closing prices: rows with a price, including December 2015 for the first return
+prices <- raw_prices |>
+  filter(!is.na(close), date <= end_date) |>
+  mutate(series = factor(company_labels[ticker], levels = company_labels)) |>
+  select(ticker, company, series, date, close, volume) |>
+  arrange(ticker, date)
+
+prices_sample <- filter(prices, date >= sample_start)
+sample_range  <- paste("PSE trading days,", fmt_long(min(prices_sample$date)), "to", fmt_long(max(prices_sample$date)))
+
+price_facts <- prices_sample |>
+  group_by(ticker) |>
+  summarise(first = first(close), last = last(close),
+            low = min(close), low_date = date[which.min(close)],
+            high = max(close), high_date = date[which.max(close)], .groups = "drop")
+fact <- function(ticker_name, column) price_facts[[column]][price_facts$ticker == ticker_name]
+
+# Emperador's closing-price range in the first five years
+emi_early <- range(prices_sample$close[prices_sample$ticker == "EMI" & year(prices_sample$date) <= 2020])
+
+# one axis label per sample year
+year_breaks <- seq(sample_start, floor_date(end_date, "year"), by = "year")
+```
+
+```{r data-price-series, fig.width=9, fig.height=6, fig.cap="Daily closing prices of Emperador and Ginebra San Miguel, 2016 to 2025 (GSMI adjusted for special cash dividends)"}
+ggplot(prices_sample, aes(date, close, colour = series)) +
+  geom_line(linewidth = 0.45) +
+  facet_wrap(~ series, ncol = 1, scales = "free_y") +
+  scale_colour_manual(values = company_colours, name = NULL) +
+  scale_x_date(breaks = year_breaks, date_labels = "%Y", expand = expansion(mult = 0.01)) +
+  labs(title = "Daily closing prices of Emperador and Ginebra San Miguel",
+       subtitle = paste0(sample_range, "; GSMI adjusted for special cash dividends"),
+       x = "Date", y = "Closing price (PHP per share)") +
+  theme_report
+```
+
+The figure shows two price histories of very different shape. Emperador began the sample at PHP `r fmt_2(fact("EMI", "first"))`, reached its lowest close of PHP `r fmt_2(fact("EMI", "low"))` on `r fmt_long(fact("EMI", "low_date"))` and its highest of PHP `r fmt_2(fact("EMI", "high"))` on `r fmt_long(fact("EMI", "high_date"))`, and ended at PHP `r fmt_2(fact("EMI", "last"))`. Ginebra's adjusted close moved from PHP `r fmt_2(fact("GSMI", "first"))` to PHP `r fmt_2(fact("GSMI", "last"))`, with a low of PHP `r fmt_2(fact("GSMI", "low"))` on `r fmt_long(fact("GSMI", "low_date"))` and a high of PHP `r fmt_2(fact("GSMI", "high"))` on `r fmt_long(fact("GSMI", "high_date"))`. The two paths also differ in timing. Emperador stayed between PHP `r fmt_2(emi_early[1])` and PHP `r fmt_2(emi_early[2])` from 2016 to 2020 before moving to a higher range in 2021 and 2022. Ginebra's rise did not come evenly: stretches of rapid increase, as in 2021, are separated by setbacks and by long periods of little change. Neither price stays close to a constant level over the ten years, which bears directly on how the series should be transformed before modelling.
+
+## Return Construction
+
+We convert each company's prices into daily continuously compounded (log) returns, measured in percent:
+
+$$
+r_{i,t} = 100 \times \ln\left(\frac{P_{i,t}}{P_{i,t-1}}\right) = 100 \times \left(\ln P_{i,t} - \ln P_{i,t-1}\right)
+$$
+
+Here $P_{i,t}$ is the closing price of company $i$ on its $t$-th day with a price, and $P_{i,t-1}$ is its previous such close. One expression and one piece of code are applied to both companies.
+
+```{r data-returns}
+# daily log returns in percent, from each company's own previous traded close
+returns <- prices |>
+  group_by(ticker) |>
+  arrange(date, .by_group = TRUE) |>
+  mutate(prev_date = lag(date),
+         ret       = 100 * (log(close) - log(lag(close))),
+         # trading days covered by the return: 1 unless the company had no price in between
+         span      = match(date, trade_calendar) - match(prev_date, trade_calendar)) |>
+  ungroup() |>
+  filter(date >= sample_start)
+
+# every price in the sample must give a return
+stopifnot(!anyNA(returns$ret), nrow(returns) == nrow(prices_sample))
+
+return_summary <- returns |>
+  group_by(ticker) |>
+  summarise(base_date = first(prev_date), first_return = first(date), last_return = last(date),
+            n_returns = n(), multi_day = sum(span > 1), longest_span = max(span),
+            zeros = sum(abs(ret) < 1e-10), zero_share = 100 * mean(abs(ret) < 1e-10),
+            large = sum(abs(ret) > 10), .groups = "drop")
+ret_fact <- function(ticker_name, column) return_summary[[column]][return_summary$ticker == ticker_name]
+
+# largest rise and fall of each company
+extremes <- returns |>
+  group_by(ticker) |>
+  summarise(max_ret = max(ret), max_date = date[which.max(ret)],
+            min_ret = min(ret), min_date = date[which.min(ret)], .groups = "drop")
+ext_fact <- function(ticker_name, column) extremes[[column]][extremes$ticker == ticker_name]
+
+large_moves <- filter(returns, abs(ret) > 10)
+large_with_volume <- sum(large_moves$volume > 0, na.rm = TRUE)
+gsmi_first <- filter(returns, ticker == "GSMI") |> slice_head(n = 1)
+```
+
+We use log returns for two practical reasons. The return over several days is the sum of the daily returns, and a rise followed by a fall back to the starting price gives two returns that cancel exactly. For small price changes a log return is close to the simple percentage change, but for large ones the two differ: Ginebra's largest daily log return, `r fmt_2(ext_fact("GSMI", "max_ret"))`%, corresponds to a price rise of about `r round(100 * (exp(ext_fact("GSMI", "max_ret") / 100) - 1))`%. The two definitions also differ on average, by an amount that depends on how variable returns are [@hudson_calculating_2015], so a mean log return reported later should not be read as the average percentage gain. Multiplying by 100 states returns in percentage units and avoids working with very small variance values in estimation.
+
+Returns, and not raw prices, are the object of the analysis. A price level has no fixed value to which it returns: as the figure above shows, the average and spread of each price depend heavily on which years are examined, Ginebra's most of all. The ARIMA and GARCH models used later rely on a series whose behaviour is stable over time (for ARIMA, after any differencing), and with trending, non-stationary levels the usual statistical results can mislead, for example by showing strong relationships between series that are unrelated [@granger_spurious_1974]. Taking the difference of log prices removes the dependence on the price level, and it expresses both companies in the same percentage units, so that a share priced near PHP `r round(fact("EMI", "last"))` and one priced near PHP `r round(fact("GSMI", "last"))` can be compared. We do not assume that the transformation succeeds. Whether each return series is stationary is tested formally in Section 3, and that evidence determines whether any further differencing is justified in Section 4.
+
+The first return of 2016 needs a closing price from 2015. The table below records the base price used for each company and describes the two return series that result.
+
+```{r data-return-table}
+return_summary |>
+  transmute(ticker, base = fmt_date(base_date), first = fmt_date(first_return), last = fmt_date(last_return),
+            n = fmt_n(n_returns), multi = fmt_n(multi_day), longest = longest_span,
+            zero = paste0(fmt_n(zeros), " (", sprintf("%.1f", zero_share), "%)")) |>
+  fit_kable(caption = "Constructed daily log-return series, 2016 to 2025",
+            col.names = c("Ticker", "Base close date", "First return", "Last return", "Returns", "Returns over more than 1 day", "Longest span (days)", "Zero returns"),
+            align = c("l", "r", "r", "r", "r", "r", "r", "r"), full_width = TRUE)
+```
+
+Emperador has `r fmt_n(ret_fact("EMI", "n_returns"))` returns and Ginebra `r fmt_n(ret_fact("GSMI", "n_returns"))`; the difference comes from the dates on which only Ginebra has no price. Emperador's base is its close on `r fmt_long(ret_fact("EMI", "base_date"))`. Ginebra has no price between `r fmt_long(gsmi_first$prev_date)` and `r fmt_long(gsmi_first$date)`, so its first return runs across that gap and covers `r gsmi_first$span` trading days. In total `r ret_fact("GSMI", "multi_day")` Ginebra returns cover more than one trading day, the longest covering `r ret_fact("GSMI", "longest_span")`, against `r ret_fact("EMI", "multi_day")` for Emperador. Returns of exactly zero, days on which the close did not move from the previous one, make up `r sprintf("%.1f", ret_fact("EMI", "zero_share"))`% of Emperador's series and `r sprintf("%.1f", ret_fact("GSMI", "zero_share"))`% of Ginebra's. This concentration at zero should be remembered when the distributions of returns and model residuals are examined. The next figure plots both return series on a common vertical scale, so that the size of their movements can be compared directly.
+
+```{r data-return-series, fig.width=9, fig.height=6, fig.cap="Daily log returns of Emperador and Ginebra San Miguel, 2016 to 2025 (percent, common vertical scale)"}
+ggplot(returns, aes(date, ret, colour = series)) +
+  geom_hline(yintercept = 0, colour = "grey60", linewidth = 0.3) +
+  geom_line(linewidth = 0.3) +
+  facet_wrap(~ series, ncol = 1) +
+  scale_colour_manual(values = company_colours, name = NULL) +
+  scale_x_date(breaks = year_breaks, date_labels = "%Y", expand = expansion(mult = 0.01)) +
+  labs(title = "Daily log returns of Emperador and Ginebra San Miguel",
+       subtitle = sample_range,
+       x = "Date", y = "Daily log return (%)") +
+  theme_report +
+  guides(colour = guide_legend(override.aes = list(linewidth = 1.2)))
+```
+
+In contrast to the prices, both return series move around a level close to zero without a visible trend. Their spread does not look constant: quieter stretches alternate with bursts of large movements. Emperador's largest rise was `r fmt_2(ext_fact("EMI", "max_ret"))`% on `r fmt_long(ext_fact("EMI", "max_date"))` and its largest fall `r fmt_2(ext_fact("EMI", "min_ret"))`% on `r fmt_long(ext_fact("EMI", "min_date"))`. For Ginebra the corresponding moves were `r fmt_2(ext_fact("GSMI", "max_ret"))`% on `r fmt_long(ext_fact("GSMI", "max_date"))` and `r fmt_2(ext_fact("GSMI", "min_ret"))`% on `r fmt_long(ext_fact("GSMI", "min_date"))`. A visual impression is not a test, so volatility clustering is examined formally in Sections 4 and 5.
+
+We keep all large returns. Emperador has `r ret_fact("EMI", "large")` daily returns larger than 10% in absolute value and Ginebra `r ret_fact("GSMI", "large")`. `r if (large_with_volume == nrow(large_moves)) "Each falls on a day with recorded trading volume, and" else paste(large_with_volume, "of them fall on days with recorded trading volume, and")` the checks reported earlier found no close outside its day's price range, so we see no sign of recording errors. Removing or capping these values would discard the large shocks that a volatility model is meant to describe. The two return series built here are the inputs to the sections that follow.
+
+<!-- For Sections 3 to 6: `returns` holds one row per company and day (ticker, date, ret in percent). -->
+<!-- `company_colours` and `theme_report` keep later figures consistent with the two above. -->
+
