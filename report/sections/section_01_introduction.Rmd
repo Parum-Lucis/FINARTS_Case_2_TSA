@@ -1,5 +1,26 @@
 # Section 1: Introduction
 
+## Rationale and Objectives
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam nec ante sed lacinia, urna non tincidunt mattis, tortor neque adipiscing diam, a cursus ipsum ante quis turpis. Nulla facilisi ut fringilla suspendisse potenti, nunc feugiat mi a tellus consequat imperdiet.
+
+> Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam, quis nostrud exercitation ullamco laboris?
+
+Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris:
+
+1. **Lorem ipsum.** Dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt?
+2. **Dolor sit.** Ut labore et dolore magna aliqua, ut enim ad minim veniam quis nostrud?
+3. **Amet consectetur.** Duis aute irure dolor in reprehenderit in voluptate velit esse cillum?
+4. **Adipiscing elit.** Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia?
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque:
+
+- Lorem ipsum: dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt.
+- Dolor magna: ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi.
+- Aliquip commodo: duis aute irure dolor in reprehenderit in voluptate velit esse cillum.
+
+Our report follows the order of our analysis. Section 2 lorem ipsum the data, Section 3 dolor sit amet the exploratory analysis, Sections 4 and 5 consectetur the ARIMA and GARCH models, Section 6 adipiscing the comparative analysis, and Section 7 elit the financial conclusion.
+
 ## Industry Background
 
 <!-- Case brief I.A: describe the industry, using credible sources. -->
@@ -23,25 +44,3 @@ Mauris massa vestibulum lacinia arcu eget nulla. Class aptent taciti sociosqu ad
 Lorem ipsum dolor sit amet, consectetur adipiscing elit. Curabitur tortor pellentesque nibh, aenean quam in scelerisque sem at dolor maecenas mattis [@tempor2025]. Sed convallis tristique sem, proin ut ligula vel nunc egestas porttitor. Morbi lectus risus iaculis vel suscipit quis luctus non massa.
 
 Fusce ac turpis quis ligula lacinia aliquet. Mauris ipsum nulla metus metus, ullamcorper vel tincidunt sed euismod in nibh. Quisque volutpat condimentum velit, class aptent taciti sociosqu ad litora torquent.
-
-## Rationale and Objectives
-
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam nec ante sed lacinia, urna non tincidunt mattis, tortor neque adipiscing diam, a cursus ipsum ante quis turpis. Nulla facilisi ut fringilla suspendisse potenti, nunc feugiat mi a tellus consequat imperdiet.
-
-> Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam, quis nostrud exercitation ullamco laboris?
-
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris:
-
-1. **Lorem ipsum.** Dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt?
-2. **Dolor sit.** Ut labore et dolore magna aliqua, ut enim ad minim veniam quis nostrud?
-3. **Amet consectetur.** Duis aute irure dolor in reprehenderit in voluptate velit esse cillum?
-4. **Adipiscing elit.** Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia?
-
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque:
-
-- Lorem ipsum: dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt.
-- Dolor magna: ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi.
-- Aliquip commodo: duis aute irure dolor in reprehenderit in voluptate velit esse cillum.
-
-Our report follows the order of our analysis. Section 2 lorem ipsum the data, Section 3 dolor sit amet the exploratory analysis, Sections 4 and 5 consectetur the ARIMA and GARCH models, Section 6 adipiscing the comparative analysis, and Section 7 elit the financial conclusion.
-
