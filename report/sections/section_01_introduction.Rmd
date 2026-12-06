@@ -2,24 +2,27 @@
 
 ## Rationale and Objectives
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam nec ante sed lacinia, urna non tincidunt mattis, tortor neque adipiscing diam, a cursus ipsum ante quis turpis. Nulla facilisi ut fringilla suspendisse potenti, nunc feugiat mi a tellus consequat imperdiet.
+Stock returns and volatility are affected by economic conditions, market movements, and company-specific factors. Understanding their behavior is essential for assessing and managing market risks and for better financial decision-making. Although companies in the same industry face similar market conditions, differences in their business operations may lead to different return and volatility patterns.
 
-> Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam, quis nostrud exercitation ullamco laboris?
+The research examines the daily log returns of Emperador Inc. (EMP) and Ginebra San Miguel, Inc. (GSMI) from January 2016 to December 2025. Autoregressive Integrated Moving Average (ARIMA) models are used to examine return behavior, and Generalized Autoregressive Conditional Heteroskedasticity (GARCH) family models are used to analyze time-varying volatility.
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris:
+> How do the stock return behavior and time-varying volatility of EMP and GSMI differ, and what are their implications for market risk?
 
-1. **Lorem ipsum.** Dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt?
-2. **Dolor sit.** Ut labore et dolore magna aliqua, ut enim ad minim veniam quis nostrud?
-3. **Amet consectetur.** Duis aute irure dolor in reprehenderit in voluptate velit esse cillum?
-4. **Adipiscing elit.** Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia?
+Specifically, this study seeks to answer the following research questions:
 
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque:
+1. **Time-series behavior.** What statistical characteristics and patterns are present in the daily stock log returns of both companies?
+2. **ARIMA modeling.** Which ARIMA specifications adequately capture each company's return behavior?
+3. **GARCH modeling.** Which GARCH-family models best capture volatility clustering, persistence, and potential asymmetry?
+4. **Volatility forecasting.** How do the companies' 30-trading-day volatility forecasts differ, and what are their implications for market risk?
 
-- Lorem ipsum: dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt.
-- Dolor magna: ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi.
-- Aliquip commodo: duis aute irure dolor in reprehenderit in voluptate velit esse cillum.
+To address these questions, the study aims to:
 
-Our report follows the order of our analysis. Section 2 lorem ipsum the data, Section 3 dolor sit amet the exploratory analysis, Sections 4 and 5 consectetur the ARIMA and GARCH models, Section 6 adipiscing the comparative analysis, and Section 7 elit the financial conclusion.
+- Examine the statistical properties and stationarity of daily stock log returns.
+- Estimate, compare, and evaluate ARIMA and GARCH-family models using appropriate selection criteria and diagnostic tests.
+- Generate and compare 30-trading-day-ahead volatility forecasts.
+- Discuss the financial implications and limitations of the results.
+
+Our report follows the order of our analysis. Section 2 discusses data preparation; Section 3 presents the exploratory analysis; Sections 4 and 5 cover ARIMA and GARCH modeling; Section 6 presents the comparative analysis; and Section 7 discusses the financial implications, limitations, and conclusions.
 
 ## Industry Background
 
