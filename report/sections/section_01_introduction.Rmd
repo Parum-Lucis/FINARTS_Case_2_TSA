@@ -2,53 +2,99 @@
 
 ## Rationale and Objectives
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam nec ante sed lacinia, urna non tincidunt mattis, tortor neque adipiscing diam, a cursus ipsum ante quis turpis. Nulla facilisi ut fringilla suspendisse potenti, nunc feugiat mi a tellus consequat imperdiet.
+Stock returns and volatility are affected by economic conditions, market movements, and company-specific factors. Understanding their behavior is essential for assessing and managing market risks and for better financial decision-making. Although companies in the same industry face similar market conditions, differences in their business operations may lead to different return and volatility patterns.
 
-> Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam, quis nostrud exercitation ullamco laboris?
+The research examines the daily log returns of Emperador Inc. (EMI) and Ginebra San Miguel, Inc. (GSMI) from January 2016 to December 2025. Autoregressive Integrated Moving Average (ARIMA) models are used to examine return behavior, and Generalized Autoregressive Conditional Heteroskedasticity (GARCH) family models are used to analyze time-varying volatility.
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris:
+> How do the stock return behavior and time-varying volatility of EMI and GSMI differ, and what are their implications for market risk?
 
-1. **Lorem ipsum.** Dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt?
-2. **Dolor sit.** Ut labore et dolore magna aliqua, ut enim ad minim veniam quis nostrud?
-3. **Amet consectetur.** Duis aute irure dolor in reprehenderit in voluptate velit esse cillum?
-4. **Adipiscing elit.** Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia?
+Specifically, this study seeks to answer the following research questions:
 
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque:
+1. **Time-series behavior.** What statistical characteristics and patterns are present in the daily stock log returns of both companies?
+2. **ARIMA modeling.** Which ARIMA specifications adequately capture each company's return behavior?
+3. **GARCH modeling.** Which GARCH-family models best capture volatility clustering, persistence, and potential asymmetry?
+4. **Volatility forecasting.** How do the companies' 30-trading-day volatility forecasts differ, and what are their implications for market risk?
 
-- Lorem ipsum: dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt.
-- Dolor magna: ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi.
-- Aliquip commodo: duis aute irure dolor in reprehenderit in voluptate velit esse cillum.
+To address these questions, the study aims to:
 
-Our report follows the order of our analysis. Section 2 lorem ipsum the data, Section 3 dolor sit amet the exploratory analysis, Sections 4 and 5 consectetur the ARIMA and GARCH models, Section 6 adipiscing the comparative analysis, and Section 7 elit the financial conclusion.
+- Examine the statistical properties and stationarity of daily stock log returns.
+- Estimate, compare, and evaluate ARIMA and GARCH-family models using appropriate selection criteria and diagnostic tests.
+- Generate and compare 30-trading-day-ahead volatility forecasts.
+- Discuss the financial implications and limitations of the results.
+
+Our report follows the order of our analysis. Section 2 discusses data preparation; Section 3 presents the exploratory analysis; Sections 4 and 5 cover ARIMA and GARCH modeling; Section 6 presents the comparative analysis; and Section 7 discusses the financial implications, limitations, and conclusions.
 
 ## Industry Background
 
 <!-- Case brief I.A: describe the industry, using credible sources. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua [@lorem2024]. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
 The Philippine Stock Exchange (PSE) classifies the Food, Beverage & Tobacco (FBT) subsector under the Industrial Sector, alongside other subsectors such as Electricity, Energy, Power & Water; Construction, Infrastructure & Allied Services; Chemicals; Electrical Components & Equipment; and Other Industrials. Under the PSE Sector Classification Guide (2022), the classification of listed companies is primarily determined by their revenue-generating business activities rather than solely by their stated primary purpose in their Articles of Incorporation. Companies are generally classified according to the proportion of revenue generated from their respective business activities, with the PSE conducting periodic reviews based on financial reports and significant changes in business operations.
 
-Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis et quasi architecto beatae vitae dicta sunt explicabo.
 The Philippine alcoholic beverages industry is a segment of the broader beverage market, comprising three major categories: beer, wine, and spirits. The spirits category includes brandy, gin, whisky, rum, vodka, and other distilled alcoholic beverages. These products are distributed through various channels, including supermarkets, convenience stores, specialty retailers, restaurants, bars, and online platforms. The industry caters to different consumer preferences and market segments, with product differentiation influenced by factors such as pricing, alcohol content, brand recognition, packaging, and quality.
 
 According to the IMARC Group's Philippines Alcoholic Beverage Market report (2025), the Philippine alcoholic beverages market reached an estimated value of USD 7.2 billion in 2025 and is projected to grow to USD 8.6 billion by 2034, representing a compound annual growth rate (CAGR) of 2.00% from 2026 to 2034. Beer remains the dominant category, accounting for approximately 72% of overall alcohol consumption, while wine and spirits account for the remaining share. The market's development is supported by rising disposable incomes, an expanding middle class, urbanization, and tourism growth, which contribute to changes in consumer purchasing power and consumption patterns.
+
 Furthermore, the industry continues to experience changes in consumer preferences and purchasing behavior. Premiumization has encouraged demand for higher-end alcoholic beverages, including specialty spirits and imported products. The expansion of ready-to-drink (RTD) beverages has also introduced more convenient options for consumers, while digital platforms and licensed alcohol delivery services have provided additional distribution channels. Manufacturers have responded to these developments through product innovation, new flavors, improved packaging, and digital marketing strategies to strengthen their market presence and reach different consumer segments. Despite these opportunities, the Philippine alcoholic beverages industry faces several challenges, including inflation, increasing production and distribution costs, intense competition, and evolving consumer preferences. Government regulations, particularly excise taxes and policies concerning alcohol production, distribution, advertising, and consumption, also influence industry operations.
+
 ## Emperador Background
 
 <!-- Case brief I.A: describe the company's main business activities, using credible sources. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer nec odio praesent libero, sed cursus ante dapibus diam [@amet2023]. Sed nisi nulla quis sem at nibh elementum imperdiet. Duis sagittis ipsum praesent mauris, fusce nec tellus sed augue semper porta.
-Emperador Inc. is a holding company listed in the Philippines that manages a group of companies involved in distilling, bottling and distributing alcoholic beverages. Emperador is a subsidiary of Alliance Global Group and operates in the Brandy and Scotch Whisky businesses. The company holds a large market share in the Philippines and has a range of popular beverages including Brandy, Light Brandy, and Whisky.
+Emperador Inc. is a holding company listed in the Philippines that manages a group of companies involved in distilling, bottling and distributing alcoholic beverages. Emperador is a subsidiary of Alliance Global Group and operates in the brandy and Scotch whisky businesses. The company holds a large market share in the Philippines and has a range of popular beverages, including brandy, light brandy and whisky.
 
-Mauris massa vestibulum lacinia arcu eget nulla. Class aptent taciti sociosqu ad litora torquent per conubia nostra, per inceptos himenaeos. Curabitur sodales ligula in libero, sed dignissim lacinia nunc.
-The Company has also developed its international operations in Europe and Latin America through significant acquisitions. Its international subsidiaries Whyte & Mackay and Bodegas Fundador manufacture and sell well-known global brands including The Dalmore, Whyte & Mackay, Fundador and others. The company maintains manufacturing and distribution facilities in Philippines, UK, Spain and Mexico to balance the high volume of domestic sales with higher priced premium spirits sold overseas.
+The company has also developed its international operations in Europe and Latin America through significant acquisitions. Its international subsidiaries Whyte & Mackay and Bodegas Fundador manufacture and sell well-known global brands, including The Dalmore, Whyte & Mackay and Fundador. The company maintains manufacturing and distribution facilities in the Philippines, the United Kingdom, Spain and Mexico, which allows it to combine high-volume domestic sales with higher-priced premium spirits sold overseas.
 
 ## Ginebra San Miguel Background
 
 <!-- Case brief I.A: describe the company's main business activities, using credible sources. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Curabitur tortor pellentesque nibh, aenean quam in scelerisque sem at dolor maecenas mattis [@tempor2025]. Sed convallis tristique sem, proin ut ligula vel nunc egestas porttitor. Morbi lectus risus iaculis vel suscipit quis luctus non massa.
-Ginebra San Miguel, Inc. is a subsidiary of San Miguel Corporation and manages the hard liquor business of the corporation. GSMI distills and manufactures alcoholic and non-alcoholic beverages and has tolling and bottling services. Although the company is traded on the Philippine Stock Exchange, it does not belong to the 30 companies that comprise the Philippine Stock Exchange Index. GSMI's parent, San Miguel Corporation, represents the group in the Philippine Stock Exchange Index. Known as one of the world’s biggest gin producer by volume, GSMI has established dominance in the gin market in the Philippines with its flagship product, Ginebra San Miguel. GSMI also offers G.S.M. Blue and GSM Premium Gin.
+Ginebra San Miguel, Inc. is a subsidiary of San Miguel Corporation and manages the hard liquor business of the corporation. GSMI distills and manufactures alcoholic and non-alcoholic beverages and has tolling and bottling services. Although the company is traded on the Philippine Stock Exchange, it does not belong to the 30 companies that comprise the Philippine Stock Exchange Index. GSMI's parent, San Miguel Corporation, represents the group in the Philippine Stock Exchange Index. Known as one of the world’s biggest gin producers by volume, GSMI has established dominance in the gin market in the Philippines with its flagship product, Ginebra San Miguel. GSMI also offers G.S.M. Blue and GSM Premium Gin.
 
-Fusce ac turpis quis ligula lacinia aliquet. Mauris ipsum nulla metus metus, ullamcorper vel tincidunt sed euismod in nibh. Quisque volutpat condimentum velit, class aptent taciti sociosqu ad litora torquent.Fusce ac turpis quis ligula lacinia aliquet. Mauris ipsum nulla metus metus, ullamcorper vel tincidunt sed euismod in nibh. Quisque volutpat condimentum velit, class aptent taciti sociosqu ad litora torquent.Fusce ac turpis quis ligula lacinia aliquet. Mauris ipsum nulla metus metus, ullamcorper vel tincidunt sed euismod in nibh. Quisque volutpat condimentum velit, class aptent taciti sociosqu ad litora torquent.Aside from its main lineup of gin, GSMI produces a wide variety of locally produced spirits and specialty drinks for Filipino consumers through outlets such as supermarkets, sari-sari stores, bars and restaurants. Its catalog features brands such as Primera Light Brandy, Vino Kulafu, Antonov Vodka, 1834 Premium Distilled Gin, Freedom Island Light Rum, and San Miguel Ethyl Alcohol, among others, with Tondeña Manila Rum as the brand it exports. Supporting all these business activities are local distilleries and bottling facilities all over the Philippines as well as a distillery and bottling operation in Thailand.
-Aside from its main lineup of gin, GSMI produces a wide variety of locally produced spirits and specialty drinks for Filipino consumers through outlets such as supermarkets, sari-sari stores, bars and restaurants. Its catalog features brands such as Primera Light Brandy, Vino Kulafu, Antonov Vodka, 1834 Premium Distilled Gin, Freedom Island Light Rum, and San Miguel Ethyl Alcohol, among others, with Tondeña Manila Rum as the brand it exports. Supporting all these business activities are local distilleries and bottling facilities all over the Philippines as well as a distillery and bottling operation in Thailand.
+Aside from its main lineup of gin, GSMI produces a wide variety of locally produced spirits and specialty drinks for Filipino consumers through outlets such as supermarkets, sari-sari stores, bars and restaurants. Its catalog features brands such as Primera Light Brandy, Vino Kulafu, Antonov Vodka, 1834 Premium Distilled Gin, Freedom Island Light Rum, and San Miguel Ethyl Alcohol, among others, with Tondeña Manila Rum as the brand it exports. Supporting all these business activities are local distilleries and bottling facilities all over the Philippines, as well as joint ventures in Thailand that are licensed to manufacture and distribute spirits.
+
+## Company Comparison
+
+The table below sets the two companies side by side on the features that bear most directly on how their shares trade. Both are majority-owned by a larger listed group, so only a minority of their shares is freely traded, and Emperador is far larger, both by market value and in its presence in the main market index. Their revenue is similar in size but differs in source: about two-fifths of Emperador's comes from Scotch whisky made in the United Kingdom, while Ginebra's comes mostly from gin and other spirits sold in the Philippines.
+
+Table: Emperador and Ginebra San Miguel compared
+
+| | Emperador (EMI) | Ginebra San Miguel (GSMI) |
+|:------------|:---------------------|:---------------------|
+| Controlling shareholder | Alliance Global Group, Inc., 65.6% of shares on record, 30 June 2024 [@emperador_share_info] | San Miguel Food and Beverage, Inc., 75.8%, 31 December 2023; ultimate parent San Miguel Corporation [@gsmi_17a_2023] |
+| Public float | About 21%, April 2025, as cited by @camus_emperador_2025 | 24.1%, 31 December 2023 [@gsmi_17a_2023] |
+| Common shares outstanding | 15,736,471,238 [@emperador_annual_2024] | 286,327,841 [@gsmi_17a_2023] |
+| Market value at the end of the sample | About PHP 252 billion | About PHP 85 billion |
+| PSE index membership, 2025 | PSEi (since 14 February 2022) and Industrial index [@pse_index_2022; @pse_index_review_2025] | PSE MidCap and Industrial indices [@pse_index_review_2025] |
+| Other listings | Singapore Exchange, secondary listing since 14 July 2022 [@emperador_annual_2024] | None |
+| Revenue, 2024 | PHP 61.6 billion [@camus_emperador_2025]: brandy 59%, Scotch whisky 41% [@emperador_sustainability_2024] | PHP 62.5 billion [@smfb_annual_2024] |
+| Main operations outside the Philippines | Scotch whisky in the United Kingdom (Whyte & Mackay) and brandy in Spain (Bodegas Fundador) | 44.9% interest in joint ventures in Thailand [@gsmi_17a_2023] |
+
+The market values multiply the closing price on 29 December 2025 (PHP 16.00 for Emperador and PHP 295.00 for Ginebra, the traded price before the dividend adjustment described in Section 2) by the share counts in the table, which are the latest available in the annual reports cited. The ownership figures come from different dates and sources, so they show the order of magnitude rather than the exact position at the end of the sample.
+
+Two rows matter for the analysis that follows. The small free float and lower market value of Ginebra are consistent with the thin trading found in Section 2, and they mean that its price can move on relatively small orders. Emperador's foreign operations expose its earnings to the British pound and the euro, an influence on its share price that Ginebra largely lacks. Neither feature is tested in this report, but both are useful background when the two companies' volatility is compared in Section 6.
+
+## Industry and Company Events, 2016 to 2025
+
+The sample covers a decade in which several events could have changed the risk of these shares. The table below lists the main ones. They are given as context for reading the volatility figures in Section 3, not as established causes of any movement in returns, which this study does not test.
+
+Table: Selected industry and company events within the sample period
+
+| Date | Event | Companies most concerned |
+|:-------|:------------------------------------|:-------|
+| 1 January 2020 | Republic Act No. 11467 raises the excise tax on distilled spirits to 22% of the net retail price plus PHP 42 per proof liter, with the specific tax rising each year to PHP 66 in 2024 and by 6% a year from 2025 [@ra_11467_2020] | Both |
+| March to June 2020 | COVID-19 lockdown: the PSE suspends trading on 17 and 18 March [@pse_reopens_2020], and many Metro Manila cities ban liquor sales, lifting the bans from mid-May as restrictions ease [@abscbn_liquor_2020] | Both |
+| From May 2021 | Ginebra begins paying special cash dividends alongside its regular ones (Section 2) [@gsmi_annual_2021; @morningstar_gsmi] | GSMI |
+| 14 February 2022 | Emperador rejoins the PSEi [@pse_index_2022] | EMI |
+| 14 July 2022 | Emperador's shares begin trading on the Singapore Exchange as a secondary listing [@emperador_annual_2024] | EMI |
+
+The tax changes and the 2020 restrictions affect the whole industry, while the index and listing changes concern Emperador alone and may have changed who trades its shares. Whether any of these events coincides with a lasting change in either company's volatility is a question the rolling volatility in Section 3 can only suggest and the models in Section 5 do not address.
+
+## Scope and Limitations
+
+This report studies the daily returns of two shares over ten years, and its conclusions should be read within that scope.
+
+- **What is measured.** Returns are daily changes in the closing price, in percent. They exclude regular cash dividends, so they measure price risk and not total return (Section 2).
+- **Period and frequency.** Models are estimated on 2016 to 2025. The first 30 trading days of 2026 are kept apart only to check the volatility forecast. Results for other periods or for weekly and monthly returns may differ.
+- **Two companies, one industry.** The comparison describes Emperador and Ginebra San Miguel. It does not establish what is typical of Philippine spirits producers or of the market as a whole.
+- **Statistical, not causal.** The models describe patterns in past returns. They do not explain why prices moved, and differences between the companies are not attributed to any cause the data cannot show.
+- **Forecasts are uncertain.** A volatility forecast estimates how much returns are likely to vary, not which way prices will move, and it can be wrong, especially when conditions change. Nothing in this report is investment advice.

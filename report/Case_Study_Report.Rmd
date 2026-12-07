@@ -5,12 +5,14 @@ author:
   - Miranda, Lara Stephanie
   - Olaco, Tiarra
   - Roa, Marco Antonio
+subtitle: "FINARTS C02 · Group [number]"
+professor: "Robert John Baulch"
 date: "10 December 2026"
 toc-title: "Table of Contents"
 bibliography: Case-2-Bibliography.bib
 csl: apa.csl
 nocite: '@*'
-knit: (function(input, ...) { out <- file.path(dirname(input), "..", "output"); dir.create(out, showWarnings = FALSE); rmarkdown::render(input, output_dir = normalizePath(out), envir = globalenv(), ...) })
+knit: (function(input, ...) { out <- file.path(dirname(input), "..", "output"); dir.create(out, showWarnings = FALSE); rmarkdown::render(input, output_dir = normalizePath(out, winslash = "/"), envir = globalenv(), ...) })
 output:
   pdf_document:
     toc: true
@@ -20,7 +22,18 @@ output:
   html_document:
     toc: true
     toc_depth: 4
-    pandoc_args: "--strip-comments"
+    # equations as MathML, drawn by the browser itself, so they also show when the file is opened offline
+    math_method: mathml
+    pandoc_args: ["--strip-comments", "--lua-filter=report-layout.lua"]
+  word_document:
+    toc: true
+    toc_depth: 4
+    # styles: black headings, centred captions, tables ruled as in the PDF, title block on its own page
+    reference_docx: word-reference.docx
+    # native_numbering: Word numbers the captions itself ("Figure 1", "Table 1"), as the PDF does.
+    # columns: without it, pandoc sizes the columns of a wide table by the length of their headers;
+    # with it, Word fits each column to its contents.
+    pandoc_args: ["--to=docx+native_numbering", "--columns=10000", "--strip-comments", "--lua-filter=report-layout.lua"]
 ---
 
 ```{r setup, echo=FALSE}
@@ -28,13 +41,29 @@ if (!requireNamespace("pacman", quietly = TRUE)) {
   install.packages("pacman")
 }
 
+# kableExtra is used for HTML tables only; without this it would add a dozen LaTeX packages to the PDF
+options(kableExtra.latex.load_packages = FALSE)
+
 pacman::p_load(
   tidyverse,
   lubridate,
   quantmod,
   zoo,
   readxl,
-  here
+  here,
+
+  # unit-root and stationarity tests (ADF, KPSS) and the Jarque-Bera normality test
+  urca,
+  tseries,
+
+  # several panels in one figure (model diagnostics)
+  patchwork,
+
+  # GARCH-family models, diagnostics and forecasts
+  rugarch,
+
+  # tables in the HTML output (rules between groups of rows, no wrapping of short entries)
+  kableExtra
 )
 
 # knitr setup
@@ -70,11 +99,52 @@ tex_escape <- function(s) {
 
 fit_kable <- function(x, caption = NULL, align = NULL, col.names = NULL, ...,
                       header_width = 12, text_width_pt = 460, full_width = FALSE, rule_after = NULL, min_width = 0.8) {
-  if (!knitr::is_latex_output()) { # HTML and plain markdown: an ordinary kable
+  if (!knitr::is_latex_output() && !knitr::is_html_output()) { # Word: an ordinary table, styled by word-reference.docx
+    # Word may break a narrow cell after the "-" of a negative number; the minus sign (U+2212) keeps it whole
+    x <- as.data.frame(x, stringsAsFactors = FALSE)
+    for (j in which(vapply(x, function(v) is.character(v) || is.factor(v), logical(1)))) {
+      x[[j]] <- gsub("(^|[ (])-([0-9.])", "\\1\u2212\\2", as.character(x[[j]]))
+    }
     args <- list(x, caption = caption)
     if (!is.null(align)) args$align <- align
     if (!is.null(col.names)) args$col.names <- col.names
-    return(do.call(knitr::kable, c(args, list(...))))
+    k <- do.call(knitr::kable, c(args, list(...)))
+    # A table far wider than a portrait page (6.5 in, 468 pt) goes on a landscape page (report-layout.lua).
+    # Narrowest sensible layout: headers and wordy cells wrap at spaces and hyphens, cells without letters
+    # (numbers, p-values in brackets) stay whole; about 4.5 pt a character at 9 pt, plus 7 pt of cell
+    # margins. Up to 540 pt Word fits the table by wrapping its headers a little more; beyond that (the
+    # GARCH parameter tables, about 800 pt) numbers would be split across lines.
+    hdr <- if (is.null(col.names)) names(x) else col.names
+    piece <- function(s) max(c(0, nchar(unlist(strsplit(as.character(s[!is.na(s)]), "[ -]+")))))
+    cell_chars <- function(v) {
+      s <- if (is.numeric(v)) format(v) else as.character(v)
+      s <- s[!is.na(s)]
+      max(c(0, ifelse(grepl("[A-Za-z]", s), vapply(s, piece, numeric(1)), nchar(s))))
+    }
+    rn <- if (identical(rownames(x), as.character(seq_len(nrow(x))))) character(0) else rownames(x)
+    min_pt <- sum(vapply(seq_along(x), function(j) 4.5 * max(cell_chars(x[[j]]), piece(hdr[j])) + 7, numeric(1))) +
+      if (length(rn)) 4.5 * piece(rn) + 7 else 0
+    if (min_pt <= 540) return(k)
+    return(knitr::asis_output(paste0("\n\n::: {.landscape}\n\n", paste(k, collapse = "\n"), "\n\n:::\n\n")))
+  }
+  if (knitr::is_html_output()) { # HTML: an HTML table with the same rules between groups of rows as the PDF
+    x <- as.data.frame(x, stringsAsFactors = FALSE)
+    has_rn <- !identical(rownames(x), as.character(seq_len(nrow(x))))
+    args <- list(x, format = "html", caption = caption, table.attr = 'class="table table-condensed"')
+    if (!is.null(align)) args$align <- align
+    if (!is.null(col.names)) args$col.names <- col.names
+    k <- do.call(kableExtra::kbl, c(args, list(...)))
+    # Short labels (tickers, model names, p-values) stay on one line when the table still fits the page
+    # (about 7.5 px a character, 900 px wide); in a wider table only very short ones do. Wordy text wraps.
+    chars <- vapply(x, function(v) max(c(0, nchar(as.character(v))), na.rm = TRUE), numeric(1))
+    fits <- sum(7.5 * pmin(chars, 20) + 16) + 7.5 * has_rn * max(c(0, nchar(rownames(x)))) <= 900
+    short <- vapply(x, is.numeric, logical(1)) | chars <= if (fits) 20 else 10
+    for (j in which(short)) k <- kableExtra::column_spec(k, j + has_rn, extra_css = "white-space: nowrap;")
+    rules <- rule_after[rule_after < nrow(x)]
+    if (length(rules)) k <- kableExtra::row_spec(k, rules, extra_css = "border-bottom: 2px solid #888;")
+    # passed to pandoc as raw HTML, so it does not read the cells as Markdown (a cell holding only "-",
+    # meaning "not applicable", would otherwise become a bulleted list)
+    return(knitr::asis_output(paste0("\n\n```{=html}\n", as.character(k), "\n```\n\n")))
   }
   # pandoc loads booktabs and array only for tables it writes itself, so register them here
   knitr::knit_meta_add(list(rmarkdown::latex_dependency(c("booktabs", "array", "float"))))
@@ -189,6 +259,17 @@ tbl_placeholder <- function(caption, columns, stub) {
 }
 ```
 
+```{r cover-details}
+# The professor named under "Submitted to" comes from `professor:` in the YAML header, in every output.
+# PDF: cover.tex prints \coverprofessor, defined here because cover.tex cannot read the YAML header.
+# HTML and Word: the filter report-layout.lua adds the line above the date.
+if (knitr::is_latex_output()) {
+  knitr::knit_meta_add(list(rmarkdown::latex_dependency(
+    "etoolbox", extra_lines = sprintf("\\def\\coverprofessor{%s}",
+                                      tex_escape(toupper(rmarkdown::metadata$professor %||% ""))))))
+}
+```
+
 ```{r figure-placement, results='asis'}
 # Plots are numbered "Figure N" through their captions (fig.cap). In the PDF they are pinned where they are written, as the tables are, so no figure floats above the heading it belongs under.
 if (knitr::is_latex_output()) {
@@ -198,9 +279,10 @@ if (knitr::is_latex_output()) {
 ```
 
 <style>
-/* HTML only (the PDF numbers its figures itself): "Figure 1: ...", "Figure 2: ..." in the order they appear */
-body { counter-reset: figure; }
+/* HTML only (the PDF numbers its figures and tables itself): "Figure 1: ...", "Table 1: ..." in the order they appear */
+body { counter-reset: figure table; }
 p.caption::before { counter-increment: figure; content: "Figure " counter(figure) ": "; }
+caption::before { counter-increment: table; content: "Table " counter(table) ": "; }
 /* figure and table captions are centred */
 p.caption, caption { text-align: center; }
 </style>
