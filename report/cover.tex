@@ -2,8 +2,13 @@
 % Redefines \maketitle so the title, author and date from the YAML header
 % are typeset on their own page; the report then starts on page 1.
 \makeatletter
-% Professor shown on the cover; edit the name here.
-\newcommand{\coverprofessor}{ROBERT JOHN BAULCH}
+% Professor shown on the cover: set by `professor:` in the YAML header (the cover-details chunk of
+% Case_Study_Report.Rmd defines \coverprofessor; this blank default is used only if it does not).
+\providecommand{\coverprofessor}{}
+% Course and group: `subtitle:` in the YAML header. Pandoc's own \subtitle would append it to the
+% title in bold; this one only stores it, and the cover prints it under the rule below the title.
+\gdef\@subtitle{}
+\def\subtitle#1{\gdef\@subtitle{#1}}
 \renewcommand{\maketitle}{%
   \begin{titlepage}
     \thispagestyle{empty}
@@ -12,6 +17,10 @@
     {\LARGE\bfseries \@title \par}
     \vspace{1.6cm}
     \rule{0.55\textwidth}{0.6pt}\par
+    \ifx\@subtitle\@empty\else
+      \vspace{0.8cm}
+      {\large \@subtitle \par}
+    \fi
     \vspace{1.6cm}
     {\Large
       \renewcommand{\and}{\\[0.7em]}%
