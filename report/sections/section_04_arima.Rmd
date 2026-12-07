@@ -62,7 +62,7 @@ ljung_box <- function(x, lags, fitdf = 0) {
 }
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The figures below sed do eiusmod the autocorrelation structure of each return series.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next2}} sed do eiusmod the autocorrelation structure of each return series.
 
 ```{r arima-acf-pacf, fig.width=9, fig.height=3.8, fig.cap=c("Emperador (EMI): ACF and PACF of daily log returns, 2016 to 2025 (lags 1 to 20; dashed lines: approximate 95% band for white noise)", "Ginebra San Miguel (GSMI): ACF and PACF of daily log returns, 2016 to 2025 (lags 1 to 20; dashed lines: approximate 95% band for white noise)")}
 for (tk in tickers) {
@@ -72,7 +72,7 @@ for (tk in tickers) {
 }
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. The table below excepteur sint occaecat the Ljung-Box test on the returns themselves.
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{tbl:next}} excepteur sint occaecat the Ljung-Box test on the returns themselves.
 
 ```{r arima-return-lb-table}
 return_lb <- map_dfr(tickers, \(tk) ljung_box(ret_of(tk), lb_lags) |> mutate(ticker = tk, .before = 1))
@@ -200,7 +200,7 @@ candidates <- map_dfr(tickers, \(tk) {
 stopifnot("An ARIMA candidate did not converge" = all(candidates$converged))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below magna aliqua the candidate specifications.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} magna aliqua the candidate specifications.
 
 ```{r arima-candidate-table}
 candidates |>
@@ -216,7 +216,7 @@ candidates |>
 
 Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium. The grid of every ARMA(p, q) model with p and q from 0 to 3 gives the lowest AIC to `r grid_best$aic_order[grid_best$ticker == "EMI"]` for Emperador and `r grid_best$aic_order[grid_best$ticker == "GSMI"]` for Ginebra, and the lowest BIC to `r grid_best$bic_order[grid_best$ticker == "EMI"]` and `r grid_best$bic_order[grid_best$ticker == "GSMI"]`.
 
-Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam. The figure below nisi ut aliquid the AIC and BIC of every model in the grid, measured from the lowest value of each criterion.
+Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam. {{fig:next}} nisi ut aliquid the AIC and BIC of every model in the grid, measured from the lowest value of each criterion.
 
 ```{r arima-ic-grid, fig.width=9, fig.height=6.4, fig.cap="AIC and BIC of every ARMA(p, q) model of daily log returns with p and q from 0 to 3, as the difference from the lowest value for each company and criterion (0 = best; constant as in the selected model; solid outline: selected model; dashed outline: expected model)"}
 delta_cap <- 30                                    # differences above this share the lightest colour
@@ -285,7 +285,7 @@ stopifnot("A selected ARIMA model is missing from the candidates" = nrow(selecte
             })))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The two tables below ut enim the selected models and their estimates.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next2}} ut enim the selected models and their estimates.
 
 ```{r arima-selected-tables}
 selected_summary |>
@@ -392,7 +392,7 @@ stopifnot("The lag-2 coefficient of the expected model is now robustly significa
             all(robust_coefs$ols_p[robust_coefs$role == "Selected" & grepl("^ar", robust_coefs$term)] < alpha))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt [@white_heteroskedasticity_1980]. The table below ut labore et dolore the standard errors of the expected and the selected models with and without the robust correction.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt [@white_heteroskedasticity_1980]. {{tbl:next}} ut labore et dolore the standard errors of the expected and the selected models with and without the robust correction.
 
 ```{r arima-robust-table}
 robust_coefs |>
@@ -441,7 +441,7 @@ stability_tests <- map_dfr(tickers, \(tk) {
 est_se <- function(est, se) if_else(is.na(est), "-", sprintf("%.4f (%.4f)", est, se))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The two tables below sed do eiusmod the selected models estimated on each half of the sample and the test of equal coefficients.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next2}} sed do eiusmod the selected models estimated on each half of the sample and the test of equal coefficients.
 
 ```{r arima-stability-tables}
 sub_fits |>
@@ -505,7 +505,7 @@ version_fits <- data_versions |>
 coef_of <- function(coefs, name, column) { v <- coefs[[column]][coefs$term == name]; if (length(v)) v else NA_real_ }
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below magna aliqua the selected models re-estimated on each version of the data described in Section 2.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} magna aliqua the selected models re-estimated on each version of the data described in Section 2.
 
 ```{r arima-data-choices-table}
 version_fits |>
@@ -542,7 +542,7 @@ resid_acf <- map(set_names(tickers), \(tk) {
 })
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The figures below quis nostrud the residuals of each selected model.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next2}} quis nostrud the residuals of each selected model.
 
 ```{r arima-residual-plots, fig.width=9, fig.height=6.5, fig.cap=c("Emperador (EMI): residuals of the selected ARIMA model over time, and ACF of the residuals and of the squared residuals (lags 1 to 20; dashed lines: approximate 95% band)", "Ginebra San Miguel (GSMI): residuals of the selected ARIMA model over time, and ACF of the residuals and of the squared residuals (lags 1 to 20; dashed lines: approximate 95% band)")}
 for (tk in tickers) {
@@ -584,7 +584,7 @@ stopifnot("The squared ARIMA residuals no longer show autocorrelation" =
             all(resid_lb$p[resid_lb$series == "Squared residuals"] < alpha))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below ullamco laboris the Ljung-Box results [@ljung_measure_1978].
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} ullamco laboris the Ljung-Box results [@ljung_measure_1978].
 
 ```{r arima-ljung-box-table}
 resid_lb |>
@@ -641,7 +641,7 @@ dow_means <- dow_returns |>
   pivot_wider(names_from = day, values_from = mean)
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The table below sed do eiusmod the selected models with an added coefficient at lag 6.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod the selected models with an added coefficient at lag 6.
 
 ```{r arima-lag6-table}
 lag6_fits |>
@@ -658,7 +658,7 @@ lag6_fits |>
 stopifnot("The lag-6 coefficient is now robustly significant" = all(na.omit(lag6_fits$lag6_robust_p) >= alpha))
 ```
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris. The table below nisi ut aliquip the average return on each day of the week.
+Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris. {{tbl:next}} nisi ut aliquip the average return on each day of the week.
 
 ```{r arima-dow-table}
 dow_means |>
@@ -676,7 +676,7 @@ Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu 
 
 <!-- Case brief II.C: examine the residual distribution; note non-normality or changing variance. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The figures below nisi ut aliquip the distribution of the residuals.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next2}} nisi ut aliquip the distribution of the residuals.
 
 ```{r arima-residual-distribution, fig.width=9, fig.height=4.2, fig.cap=c("Emperador (EMI): distribution of the standardised ARIMA residuals, with a standard normal curve (left; horizontal axis limited to -6 to 6), and normal Q-Q plot (right)", "Ginebra San Miguel (GSMI): distribution of the standardised ARIMA residuals, with a standard normal curve (left; horizontal axis limited to -6 to 6), and normal Q-Q plot (right)")}
 z_limit <- 6
@@ -709,7 +709,7 @@ for (tk in tickers) {
 }
 ```
 
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium. The table below totam rem aperiam the distribution of the residuals and how their spread changes from year to year.
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium. {{tbl:next}} totam rem aperiam the distribution of the residuals and how their spread changes from year to year.
 
 ```{r arima-residual-distribution-table}
 yearly_resid_sd <- arima_resid |>
@@ -815,7 +815,7 @@ oos_eval <- oos |>
   arrange(ticker, forecast)
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit, using the Diebold-Mariano test [@diebold_comparing_1995; @harvey_testing_1997]. The table below sed do eiusmod the accuracy of the one-day-ahead forecasts for 2025.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit, using the Diebold-Mariano test [@diebold_comparing_1995; @harvey_testing_1997]. {{tbl:next}} sed do eiusmod the accuracy of the one-day-ahead forecasts for 2025.
 
 ```{r arima-oos-table}
 oos_eval |>
@@ -834,7 +834,7 @@ oos_eval |>
             align = c("l", "l", "r", "r", "r", "r", "r", "r", "r"), rule_after = length(forecast_labels), full_width = TRUE, header_width = 14)
 ```
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip. The figure below duis aute irure the cumulative gain in squared error over the zero forecast during 2025.
+Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip. {{fig:next}} duis aute irure the cumulative gain in squared error over the zero forecast during 2025.
 
 ```{r arima-oos-figure, fig.width=9, fig.height=5.5, fig.cap="Cumulative reduction in squared forecast error relative to the zero (no-change) forecast, one-day-ahead forecasts of daily log returns, 2025 (rising line: the forecast is doing better than zero)"}
 oos_cum <- oos |>
@@ -905,7 +905,7 @@ econ <- map_dfr(tickers, \(tk) {
 })
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit [@pse_fees; @ra_12214_2025]. The table below sed do eiusmod the cost of buying and then selling shares on the PSE.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit [@pse_fees; @ra_12214_2025]. {{tbl:next}} sed do eiusmod the cost of buying and then selling shares on the PSE.
 
 ```{r arima-cost-table}
 bind_rows(
@@ -920,7 +920,7 @@ bind_rows(
             align = c("l", "r", "r", "r"), rule_after = nrow(cost_items), full_width = TRUE)
 ```
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris. The table below excepteur sint occaecat the change in expected returns implied by the selected models after a move of a given size, next to the cost of trading on it.
+Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris. {{tbl:next}} excepteur sint occaecat the change in expected returns implied by the selected models after a move of a given size, next to the cost of trading on it.
 
 ```{r arima-economic-table}
 econ |>
