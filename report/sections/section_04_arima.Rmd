@@ -1,5 +1,9 @@
 # Section 4: ARIMA
 
+```{r section-4-colours}
+set_section_colours("arima")
+```
+
 Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
 
 ## Candidate Model Identification
@@ -232,7 +236,7 @@ ggplot(ic_grid, aes(factor(q), factor(p, levels = 3:0), fill = pmin(delta, delta
   geom_tile(data = filter(ic_grid, is_selected), fill = NA, colour = "grey10", linewidth = 1.1) +
   geom_text(aes(label = sprintf("%.1f", delta), colour = delta < 10), size = 3.4) +
   facet_grid(series ~ criterion) +
-  scale_fill_gradient(low = "#08519c", high = "#f2f6fb", limits = c(0, delta_cap),
+  scale_fill_gradient(low = heat_colours[1], high = heat_colours[2], limits = c(0, delta_cap),
                       name = "Difference from the lowest value (capped at 30)") +
   scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "grey15"), guide = "none") +
   labs(title = "Information criteria across ARMA(p, q) orders",

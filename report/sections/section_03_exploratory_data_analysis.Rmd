@@ -1,5 +1,9 @@
 # Section 3: Exploratory Data Analysis
 
+```{r section-3-colours}
+set_section_colours("eda")
+```
+
 This section describes the two daily log-return series built in Section 2 and tests whether they, and the log prices behind them, are stationary. Both steps prepare the modelling that follows. The descriptive statistics show the features any model must deal with: the size of typical and extreme moves, how volatility changes over time, how closely the two companies move together, and whether volatility responds differently to falls and rises. The stationarity tests decide whether returns can be modelled without further differencing.
 
 ## Descriptive Statistics

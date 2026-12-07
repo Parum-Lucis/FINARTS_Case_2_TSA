@@ -324,7 +324,23 @@ The figure below plots the closing prices that remain after these steps. The two
 
 ```{r data-price-objects}
 company_labels  <- setNames(paste0(company_info$company, " (", company_info$ticker, ")"), company_info$ticker)
-company_colours <- setNames(c("#2a78d6", "#eb6834"), company_labels)   # same colour per company in every figure
+# Each section draws its figures in its own pair of company colours, so that the sections look different from one
+# another while the two companies stay easy to tell apart within a section. The pairs differ in hue and in lightness,
+# which keeps them apart for common forms of colour-vision deficiency. `heat` is the dark and light end of the one
+# sequential scale (the information-criteria grid of Section 4). set_section_colours() switches the pair that the
+# later code reads as company_colours and heat_colours; each section calls it before its first figure.
+section_palettes <- list(
+  data  = list(company = c("#2a78d6", "#eb6834"), heat = c("#08519c", "#f2f6fb")),   # blue and orange
+  eda   = list(company = c("#0b7a75", "#e0a100"), heat = c("#0b5c58", "#eef7f6")),   # teal and gold
+  arima = list(company = c("#6a3d9a", "#8cab2c"), heat = c("#4a2a78", "#f4f0f9")),   # violet and olive
+  garch = list(company = c("#d1495b", "#30415d"), heat = c("#7a1f2b", "#fbeff1"))    # rose red and dark slate
+)
+set_section_colours <- function(section) {
+  company_colours <<- setNames(section_palettes[[section]]$company, company_labels)
+  heat_colours    <<- section_palettes[[section]]$heat
+  invisible(company_colours)
+}
+set_section_colours("data")
 
 theme_report <- theme_minimal(base_size = 12) +
   theme(panel.grid.minor = element_blank(),
