@@ -185,9 +185,20 @@ garch_spec <- function(tk, vmodel, dist) {
 stationarity_bound <- 0.999                             # rugarch's upper limit on persistence in the estimation
 shape_lower_bound  <- 2.1                               # rugarch's lower limit on the Student-t degrees of freedom
 
-garch_all <- expand_grid(ticker = tickers, garch_models) |>
-  mutate(fit = pmap(list(ticker, vmodel, dist), \(tk, v, d)
-                    tryCatch(ugarchfit(garch_spec(tk, v, d), ret_of(tk), solver = "hybrid"), error = \(e) NULL)))
+# The fits are independent of one another, so they run in parallel (est_parallel); the result is cached (cached).
+# Both are defined in estimation_tools.R and leave every value unchanged. REPORT_CACHE=refresh re-estimates,
+# REPORT_WORKERS=1 runs in sequence.
+garch_all <- cached("garch_all", {
+  grid <- expand_grid(ticker = tickers, garch_models)
+  grid$fit <- est_parallel(
+    list(vmodel = grid$vmodel, dist = grid$dist,
+         p = map_dbl(grid$ticker, \(tk) selected_order[[tk]][["p"]]),
+         q = map_dbl(grid$ticker, \(tk) selected_order[[tk]][["q"]]),
+         include_mean = map_lgl(grid$ticker, \(tk) arima_mean[[tk]]),
+         x = map(grid$ticker, ret_of)),
+    est_fit_garch)
+  grid
+})
 stopifnot("A GARCH model failed to estimate" = !any(map_lgl(garch_all$fit, is.null)))
 
 std_resid_of <- function(fit) as.numeric(residuals(fit, standardize = TRUE))
@@ -426,13 +437,16 @@ mean_restrictions <- tribble(
   "GSMI",  "No constant",                    1,   FALSE,
   "GSMI",  "No AR(1) term and no constant",  0,   FALSE
 )
+mean_fits <- cached("garch_mean_tests", {
+  gm <- garch_models[match(garch_selected[mean_restrictions$ticker], garch_models$key), ]
+  est_parallel(
+    list(vmodel = gm$vmodel, dist = gm$dist, p = mean_restrictions$ar, q = rep(0, nrow(mean_restrictions)),
+         include_mean = mean_restrictions$mean, x = map(mean_restrictions$ticker, ret_of),
+         catch = rep(FALSE, nrow(mean_restrictions))),
+    est_fit_garch)
+}, deps = list(mean_restrictions))
 mean_tests <- mean_restrictions |>
-  mutate(fit = pmap(list(ticker, ar, mean), \(tk, ar, m) {
-           gm <- garch_models[garch_models$key == garch_selected[[tk]], ]
-           ugarchfit(ugarchspec(variance.model = list(model = gm$vmodel, garchOrder = c(1, 1)),
-                                mean.model = list(armaOrder = c(ar, 0), include.mean = m), distribution.model = gm$dist),
-                     ret_of(tk), solver = "hybrid")
-         }),
+  mutate(fit = mean_fits,
          converged = map_lgl(fit, \(f) convergence(f) == 0),
          ll_r = map_dbl(fit, likelihood),
          ll_f = map_dbl(ticker, \(tk) likelihood(garch_fits[[tk]])),
@@ -604,7 +618,7 @@ plain_labels <- c(mu = "Mean (mu)", ar1 = "AR, lag 1", omega = "omega", alpha1 =
                   eta11 = "rho", eta21 = "phi", skew = "skew", shape = "shape")
 
 # (a) The selected models estimated separately on the two halves of the sample (split_date and halves from Section 4)
-garch_halves <- map_dfr(tickers, \(tk) {
+garch_halves <- cached("garch_halves", map_dfr(tickers, \(tk) {
   d <- filter(returns, ticker == tk); gm <- garch_models[garch_models$key == garch_selected[[tk]], ]
   map_dfr(halves, \(h) {
     rr <- d$ret[if (h == halves[1]) d$date < split_date else d$date >= split_date]
@@ -614,7 +628,7 @@ garch_halves <- map_dfr(tickers, \(tk) {
            alpha1 = cf[["alpha1"]], beta1 = cf[["beta1"]], persist = persistence(f)[1], halflife = halflife(f)[1],
            rho = cf[["eta11"]], phi = cf[["eta21"]], shape = cf[["shape"]])
   })
-})
+}))
 stopifnot("A subsample GARCH model did not converge" = all(garch_halves$converged))
 
 # (b) Nyblom-Hansen test of parameter constancy (Nyblom, 1989; Hansen, 1992; rugarch's nyblom()); H0: all parameters
@@ -735,22 +749,7 @@ forecast_horizon <- 30
 #   q_{T+h} = omega + rho q_{T+h-1},   sigma2_{T+h} = q_{T+h} + (alpha + beta)(sigma2_{T+h-1} - q_{T+h-1}),
 # starting from rugarch's own one-day-ahead values; it is checked against rugarch's one-day forecast here and against
 # rugarch's filter below. Other models use rugarch's forecasts directly.
-garch_sigma_path <- function(fit, h = forecast_horizon) {
-  from_rugarch <- as.numeric(sigma(ugarchforecast(fit, n.ahead = h)))
-  if (fit@model$modeldesc$vmodel != "csGARCH") return(from_rugarch)
-  cf <- coef(fit)
-  qT <- tail(fit@fit$q, 1); s2T <- tail(as.numeric(sigma(fit)), 1)^2; e2T <- tail(fit@fit$residuals, 1)^2
-  q <- s2 <- numeric(h)
-  q[1]  <- cf[["omega"]] + cf[["eta11"]] * qT + cf[["eta21"]] * (e2T - s2T)
-  s2[1] <- q[1] + cf[["alpha1"]] * (e2T - qT) + cf[["beta1"]] * (s2T - qT)
-  for (i in seq_len(h)[-1]) {
-    q[i]  <- cf[["omega"]] + cf[["eta11"]] * q[i - 1]
-    s2[i] <- q[i] + (cf[["alpha1"]] + cf[["beta1"]]) * (s2[i - 1] - q[i - 1])
-  }
-  stopifnot("The component-model recursion no longer reproduces rugarch's one-day forecast" =
-              abs(sqrt(s2[1]) - from_rugarch[1]) < 1e-6)
-  sqrt(s2)
-}
+garch_sigma_path <- function(fit, h = forecast_horizon) est_sigma_path(fit, h)   # recursion and its check: estimation_tools.R
 
 garch_forecast <- map_dfr(tickers, \(tk) {
   fc <- ugarchforecast(garch_fits[[tk]], n.ahead = forecast_horizon)
@@ -809,30 +808,34 @@ lag1_abs_cor <- function(z) mean(vapply(seq_len(nrow(z) - 1), \(h) cor(abs(z[h, 
 
 stopifnot("The selected models are no longer component models" =
             all(map_chr(garch_fits, \(f) f@model$modeldesc$vmodel) == "csGARCH"))
-garch_sim <- map(set_names(tickers), \(tk) {
+garch_sim <- cached("garch_sim", map(set_names(tickers), \(tk) {
   set.seed(20251229)
   cs_simulate(garch_fits[[tk]], coef(garch_fits[[tk]]), tail(ret_of(tk), 1), n_paths)
-})
+}))
 
 # Checks of the simulator: (1) the shocks are independent within paths; (2) on the Student-t component model it
 # reproduces ugarchsim()'s 5th, 50th and 95th percentiles of realised volatility within 6%; (3) rugarch's NIG draws are
 # still dependent (if a later rugarch version fixes this, ugarchsim() could be used again).
-sim_check <- map_dfr(tickers, \(tk) {
-  f <- g(tk, "csGARCH-t", "fit")[[1]]
-  rg <- ugarchsim(f, n.sim = forecast_horizon, m.sim = n_paths, startMethod = "sample", rseed = 20251228)
-  set.seed(20251228)
-  own <- cs_simulate(f, coef(f), tail(ret_of(tk), 1), n_paths)
-  tibble(ticker = tk, rugarch = pct3(annualise(apply(rg@simulation$seriesSim, 2, sd))), own = pct3(realised_vol(own$series)))
-})
-set.seed(1)
-nig_draws <- rdist("nig", 100000, mu = 0, sigma = 1, skew = coef(garch_fits[["EMI"]])[["skew"]],
-                   shape = coef(garch_fits[["EMI"]])[["shape"]])
+sim_checks <- cached("garch_sim_checks", {
+  sim_check <- map_dfr(tickers, \(tk) {
+    f <- g(tk, "csGARCH-t", "fit")[[1]]
+    rg <- ugarchsim(f, n.sim = forecast_horizon, m.sim = n_paths, startMethod = "sample", rseed = 20251228)
+    set.seed(20251228)
+    own <- cs_simulate(f, coef(f), tail(ret_of(tk), 1), n_paths)
+    tibble(ticker = tk, rugarch = pct3(annualise(apply(rg@simulation$seriesSim, 2, sd))), own = pct3(realised_vol(own$series)))
+  })
+  set.seed(1)
+  nig_draws <- rdist("nig", 100000, mu = 0, sigma = 1, skew = coef(garch_fits[["EMI"]])[["skew"]],
+                     shape = coef(garch_fits[["EMI"]])[["shape"]])
+  list(sim_check = sim_check, nig_lag1_cor = cor(abs(nig_draws[-1]), abs(nig_draws[-length(nig_draws)])))
+}, deps = list(garch_sim_state = lapply(garch_sim, \(s) list(dim(s$series), sum(s$series), sum(s$sigma)))))
+sim_check <- sim_checks$sim_check
 stopifnot("Simulated shocks are no longer independent within paths" =
             all(map_dbl(garch_sim, \(s) abs(lag1_abs_cor(s$z))) < 0.02),
           "The own simulator no longer agrees with ugarchsim() on the Student-t component model" =
             all(abs(sim_check$own / sim_check$rugarch - 1) < 0.06),
           "rugarch's NIG draws are no longer dependent; ugarchsim() could be used instead" =
-            cor(abs(nig_draws[-1]), abs(nig_draws[-length(nig_draws)])) > 0.05)
+            sim_checks$nig_lag1_cor > 0.05)
 
 sim_sigma_bands <- map_dfr(tickers, \(tk) {
   s <- garch_sim[[tk]]$sigma
@@ -1021,7 +1024,7 @@ draw_parameters <- function(fit, n_draws, seed) {
   stopifnot("Too few parameter draws satisfy the model's constraints" = sum(ok) >= n_draws)
   list(draws = out[ok, , drop = FALSE][seq_len(n_draws), , drop = FALSE], accept = mean(ok))
 }
-param_uncertainty <- map_dfr(tickers, \(tk) {
+param_uncertainty <- cached("param_uncertainty", map_dfr(tickers, \(tk) {
   fit <- garch_fits[[tk]]; r_last <- tail(ret_of(tk), 1)
   dr  <- draw_parameters(fit, n_param_draws, seed = 20251230)
   fc_draws <- apply(dr$draws, 1, \(p) annualise(sqrt(mean(cs_path(fit, p)^2))))
@@ -1033,7 +1036,7 @@ param_uncertainty <- map_dfr(tickers, \(tk) {
          real_fixed = list(pct3(realised_vol(sims_fixed))), real_param = list(pct3(realised_vol(sims_param))),
          var1_fixed = -quantile(colSums(sims_fixed), 0.01, names = FALSE),
          var1_param = -quantile(colSums(sims_param), 0.01, names = FALSE))
-})
+}))
 ```
 
 ```{r garch-parameter-uncertainty-table}
@@ -1086,16 +1089,24 @@ Lorem ipsum dolor sit amet, consectetur adipiscing elit. Neque porro quisquam es
 # The selected models re-estimated on the alternative series of Section 2 (data_versions, built in Section 4) and on
 # the returns with zero-return days removed. GARCH estimation cannot skip missing values, so the gaps in "Multi-day
 # returns dropped" are closed and the remaining returns treated as consecutive.
-garch_versions <- bind_rows(
-  data_versions |> select(ticker, version, r) |> mutate(r = map(r, \(x) as.numeric(na.omit(x)))),
-  tibble(ticker = tickers, version = "Zero returns removed",
-         r = map(tickers, \(tk) { x <- ret_of(tk); x[abs(x) > 1e-10] }))
-) |>
-  mutate(fit = map2(r, ticker, \(x, tk) {
-           gm <- garch_models[garch_models$key == garch_selected[[tk]], ]
-           tryCatch(ugarchfit(garch_spec(tk, gm$vmodel, gm$dist), x, solver = "hybrid"), error = \(e) NULL)
-         }),
-         converged = map_lgl(fit, \(f) !is.null(f) && convergence(f) == 0))
+garch_versions <- cached("garch_versions", {
+  v <- bind_rows(
+    data_versions |> select(ticker, version, r) |> mutate(r = map(r, \(x) as.numeric(na.omit(x)))),
+    tibble(ticker = tickers, version = "Zero returns removed",
+           r = map(tickers, \(tk) { x <- ret_of(tk); x[abs(x) > 1e-10] }))
+  )
+  gm <- garch_models[match(garch_selected[v$ticker], garch_models$key), ]
+  v$fit <- est_parallel(
+    list(vmodel = gm$vmodel, dist = gm$dist,
+         p = map_dbl(v$ticker, \(tk) selected_order[[tk]][["p"]]),
+         q = map_dbl(v$ticker, \(tk) selected_order[[tk]][["q"]]),
+         include_mean = map_lgl(v$ticker, \(tk) arima_mean[[tk]]),
+         x = v$r),
+    est_fit_garch)
+  v
+})
+garch_versions <- garch_versions |>
+  mutate(converged = map_lgl(fit, \(f) !is.null(f) && convergence(f) == 0))
 stopifnot("A GARCH model on an alternative data series did not converge" = all(garch_versions$converged))
 
 garch_versions <- garch_versions |>
@@ -1133,26 +1144,35 @@ Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliqu
 # re-estimated on all earlier returns; its parameters are then held fixed to filter that month's returns, which gives
 # for each trading day a one-day-ahead volatility forecast (sigma_t uses information up to t - 1 only). From each
 # monthly re-estimation a 30-day forecast is also made, with the corrected path for the component models.
-# This step re-estimates 7 models 12 times for each company and takes about a minute and a half.
-garch_roll <- map_dfr(tickers, \(tk) {
-  d <- filter(returns, ticker == tk) |> arrange(date)
-  months <- unique(floor_date(d$date[d$date >= oos_start], "month"))
-  map_dfr(seq_len(nrow(garch_models)), \(j) {
-    gm <- garch_models[j, ]
-    map_dfr(months, \(m0) {
-      n_est <- sum(d$date < m0)
-      f <- tryCatch(ugarchfit(garch_spec(tk, gm$vmodel, gm$dist), d$ret[seq_len(n_est)], solver = "hybrid"),
-                    error = \(e) NULL)
-      if (is.null(f) || convergence(f) != 0) return(tibble(ticker = tk, key = gm$key, origin = m0, converged = FALSE))
-      fixed_spec <- getspec(f); setfixed(fixed_spec) <- as.list(coef(f))
-      idx <- which(floor_date(d$date, "month") == m0)
-      flt <- ugarchfilter(fixed_spec, d$ret[seq_len(max(idx))], n.old = n_est)
-      tibble(ticker = tk, key = gm$key, origin = m0, converged = TRUE,
-             date = d$date[idx], ret = d$ret[idx],
-             mu = as.numeric(fitted(flt))[idx], sigma = as.numeric(sigma(flt))[idx],
-             dist = gm$dist, skew = dist_par(f, "skew", 1), shape = dist_par(f, "shape", 5),
-             path30 = list(garch_sigma_path(f)))
-    })
+# This step re-estimates each of the 9 models 12 times for each company (216 fits in all).
+# The 9 models x 12 months x 2 companies = 216 re-estimations are independent of one another, so they run in parallel
+# (est_parallel) and the result is cached (cached); both are defined in estimation_tools.R and leave every value unchanged.
+garch_roll <- cached("garch_roll", {
+  series <- map(set_names(tickers), \(tk) filter(returns, ticker == tk) |> arrange(date))
+  tasks <- map_dfr(tickers, \(tk) {
+    months <- unique(floor_date(series[[tk]]$date[series[[tk]]$date >= oos_start], "month"))
+    expand_grid(ticker = tk, j = seq_len(nrow(garch_models)), origin = months)
+  }) |>
+    mutate(key    = garch_models$key[j], vmodel = garch_models$vmodel[j], dist = garch_models$dist[j],
+           p      = map_dbl(ticker, \(tk) selected_order[[tk]][["p"]]),
+           q      = map_dbl(ticker, \(tk) selected_order[[tk]][["q"]]),
+           mean   = map_lgl(ticker, \(tk) arima_mean[[tk]]),
+           n_est  = map2_int(ticker, origin, \(tk, m0) sum(series[[tk]]$date < m0)),
+           idx    = map2(ticker, origin, \(tk, m0) which(floor_date(series[[tk]]$date, "month") == m0)),
+           ret    = map(ticker, \(tk) series[[tk]]$ret))
+  fits <- est_parallel(
+    list(vmodel = tasks$vmodel, dist = tasks$dist, p = tasks$p, q = tasks$q, include_mean = tasks$mean,
+         ret = tasks$ret, n_est = tasks$n_est, idx = tasks$idx, h = rep(forecast_horizon, nrow(tasks))),
+    est_roll_one)
+  map_dfr(seq_len(nrow(tasks)), \(i) {
+    tk <- tasks$ticker[i]; r <- fits[[i]]
+    if (!r$converged) return(tibble(ticker = tk, key = tasks$key[i], origin = tasks$origin[i], converged = FALSE))
+    d <- series[[tk]]; idx <- tasks$idx[[i]]
+    tibble(ticker = tk, key = tasks$key[i], origin = tasks$origin[i], converged = TRUE,
+           date = d$date[idx], ret = d$ret[idx],
+           mu = r$mu, sigma = r$sigma,
+           dist = tasks$dist[i], skew = r$skew, shape = r$shape,
+           path30 = list(r$path30))
   })
 })
 stopifnot("A monthly GARCH re-estimation did not converge" = all(garch_roll$converged))
