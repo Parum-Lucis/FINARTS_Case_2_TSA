@@ -4,7 +4,9 @@
 set_section_colours("arima")
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+In answering whether the daily returns of Emperador and Ginebra are serially correlated, as the weak form of the efficient-market hypothesis implies [@fama_efficient_1970], and if they are not, how large and how stable the dependence is, alongside supplying the mean equation for future GARCH modelling, we therefore build and demonstrate the conditional mean of each return series and examine if it is adequate. Furthermore, since the GARCH model later describes the variance of what remains of a return once its mean has been removed, a mean equation that leaves dependence in the residuals would then pass that dependence on to the estimated volatility and weaken the forecasts. Following the cycle of identification, estimation and diagnostic checking of Box and Jenkins [@box_time_2015], with an additional final step that asks whether any dependence we find is large enough to matter to stakeholders, we present our ARIMA models based on returns as daily log returns in percent, and the models are estimated on our period of interest only.
+
+In this section, we initially determine the sample autocorrelation (ACF) and partial autocorrelation (PACF) functions of the returns, tests them jointly with the Ljung-Box test, and outline the expected specification of each company, taking the order of differencing from the prior stationarity tests. Most importantly, we estimate and select models based on a grid fit of ARMA models by exact maximum likelihood, comparing them by information criteria and by the significance of their coefficients. We then check the choice against the stability of the estimates over the two halves of the sample. In addition, we also diagnose its residuals and evaluate over model adequacy tests to determine whether the residuals have remaining autocorrelation, calendar effects and unequal variance, which both checks the mean equation and may motivate the later GARCH models. We also look into evaluating forecast and its economic significance base on these models by comparing one-day-ahead forecasts for 2025 with simple benchmarks and sets the size of the predictable part of returns against the cost of trading on the PSE. Wherever a coefficient is tested, we also report standard errors that remain valid when the variance changes over time [@white_heteroskedasticity_1980].
 
 ## Candidate Model Identification
 
@@ -62,7 +64,39 @@ ljung_box <- function(x, lags, fitdf = 0) {
 }
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next2}} sed do eiusmod the autocorrelation structure of each return series.
+```{r arima-acf-facts}
+# facts for the text on the correlograms
+acf_at   <- function(tk, k, column = "ACF") ret_acf[[tk]][[column]][k]
+band_at  <- function(tk) ret_acf[[tk]]$band[1]
+outside_lags <- function(tk, column) which(abs(ret_acf[[tk]][[column]]) > ret_acf[[tk]]$band)
+stray    <- function(tk) setdiff(union(outside_lags(tk, "ACF"), outside_lags(tk, "PACF")), 1:2)   # outside the band beyond lag 2
+lag_list <- function(l) if (length(l) == 1) paste("lag", l) else paste("lags", paste(head(l, -1), collapse = ", "), "and", tail(l, 1))
+zero_share <- function(tk) 100 * mean(ret_of(tk) == 0)                  # share of days with an unchanged close
+r2_lag1    <- function(tk) 100 * acf_at(tk, 1)^2                         # share of variance explained by the first lag
+band_mid   <- mean(c(band_at("EMI"), band_at("GSMI")))                  # the two bands are about equal
+zero_mid   <- mean(c(zero_share("EMI"), zero_share("GSMI")))            # and so are the shares of unchanged closes
+
+# The text describes the correlograms as follows; stop if that no longer holds: a positive first-lag correlation for
+# Emperador and a negative one for Ginebra, both lag-2 spikes of the PACF only just outside the band, a few stray spikes
+# beyond lag 2 (none at lag 5), an ACF of Emperador that declines over lags 1 to 3 and an ACF of Ginebra that is within
+# the band at lags 3 to 5.
+stopifnot("The bands or the shares of unchanged closes of the two series are no longer about equal" =
+            abs(band_at("EMI") - band_at("GSMI")) < 0.001 && abs(zero_share("EMI") - zero_share("GSMI")) < 1,
+          "The first-lag autocorrelations no longer have the signs described in Section 4" =
+            acf_at("EMI", 1) > 0 && acf_at("GSMI", 1) < 0,
+          "The lag-2 PACF spikes are no longer only just outside the band" =
+            all(map_lgl(tickers, \(tk) abs(acf_at(tk, 2, "PACF")) > band_at(tk) && abs(acf_at(tk, 2, "PACF")) < 1.5 * band_at(tk))),
+          "The stray spikes beyond lag 2 no longer match the text" =
+            all(map_lgl(tickers, \(tk) length(stray(tk)) %in% 1:3 && !(5 %in% stray(tk)))),
+          "The ACF of Emperador no longer declines over lags 1 to 3" =
+            acf_at("EMI", 1) > acf_at("EMI", 2) && acf_at("EMI", 2) > acf_at("EMI", 3) && acf_at("EMI", 3) > 0,
+          "The ACF of Ginebra is no longer within the band at lags 3 to 5" =
+            all(abs(ret_acf$GSMI$ACF[3:5]) <= ret_acf$GSMI$band[3:5]))
+```
+
+In identifying our candidate models, we primarily look at two descriptions of how a return relates to its own past. We start with the autocorrelation function (ACF) at lag $k$. It is the correlation between the return on a day and the return $k$ trading days earlier, $\rho_k = \mathrm{Corr}(r_t, r_{t-k})$. Alternatively, we are also informed by the partial autocorrelation function (PACF) at lag $k$. The difference is that its the same correlation after the effect of the returns in between, at lags 1 to $k-1$, has been removed. Mathematically, it equals the last coefficient when $r_t$ is regressed on its $k$ most recent values. 
+
+When analyzed together, the two functions are informative because the simple models may leave differing noteworthy patterns [@box_time_2015]. As well-established, an autoregressive process of order $p$, the PACF is zero after lag $p$ while the ACF dies out gradually. Conversely, for a moving-average process of order $q$, the ACF is zero after lag $q$ while the PACF dies out gradually. In addition, a mixed process shows gradual decay in both, while a white-noise series shows neither function different from zero. {{fig:next2}} show the sample ACF and PACF of each company for lags 1 to 20, which is about one trading month. The dashed lines are the approximate 95% band for white noise, $\pm 1.96/\sqrt{n}$, which is about `r fmt_3(band_mid)` for both companies given their `r fmt_n(length(ret_of("EMI")))` and `r fmt_n(length(ret_of("GSMI")))` returns, and spikes that cross it are drawn in full color for emphasis.
 
 ```{r arima-acf-pacf, fig.width=9, fig.height=3.8, fig.cap=c("Emperador (EMI): ACF and PACF of daily log returns, 2016 to 2025 (lags 1 to 20; dashed lines: approximate 95% band for white noise)", "Ginebra San Miguel (GSMI): ACF and PACF of daily log returns, 2016 to 2025 (lags 1 to 20; dashed lines: approximate 95% band for white noise)")}
 for (tk in tickers) {
@@ -72,7 +106,19 @@ for (tk in tickers) {
 }
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{tbl:next}} excepteur sint occaecat the Ljung-Box test on the returns themselves.
+The two figures above depicts a first-order dependence in each series, with opposite signs. Emperador's first-lag autocorrelation is `r sprintf("%+.3f", acf_at("EMI", 1))` and Ginebra's is `r sprintf("%+.3f", acf_at("GSMI", 1))`. Noting that a positive value means that a rise tends to be followed by a small further rise, and a negative value that a rise tends to be followed by a partial reversal, the graph suggests that the two shares do not behave alike. The second lag is positive for both (`r sprintf("%+.3f", acf_at("EMI", 2))` and `r sprintf("%+.3f", acf_at("GSMI", 2))`) and also crosses the band, and in the PACF the spikes at lags 1 and 2 are outside the band for both companies while those at lags 3 to 5 are not. We interpret that this is the pattern of an autoregressive process of order 2. The evidence for the second lag is thin, since the PACF at lag 2 is `r fmt_3(acf_at("EMI", 2, "PACF"))` for Emperador and `r fmt_3(acf_at("GSMI", 2, "PACF"))` for Ginebra against a band of about `r fmt_3(band_mid)`, which is only just outside, so, for now, we keep the second lag as provisional and test it again with robust standard errors later.
+
+Beyond the second lag, a few isolated spikes also appear: `r lag_list(stray("EMI"))` for Emperador and `r lag_list(stray("GSMI"))` for Ginebra. With `r acf_lags - 2` lags beyond the second and a 5% band, about `r sprintf("%.1f", alpha * (acf_lags - 2))` spikes per function are expected by chance alone, and none falls at a lag with an obvious economic meaning: lag 5, one trading week, is inside the band for both companies. We therefore read these spikes as noise for now and test the lag-6 correlation directly in the residual diagnostics later as well.
+
+We highlight that the correlations are small. Theory-wise, the square of the first-lag autocorrelation is the share of the variance of a day's return that the previous day's return explains in a straight-line relationship. We report it is `r sprintf("%.1f", r2_lag1("EMI"))`% for Emperador and `r sprintf("%.1f", r2_lag1("GSMI"))`% for Ginebra. As supported by the data, they only cross the band because the large number of observations makes it narrow, so that even a correlation of 0.04 is detected. Because of this, we have to be cautious in reading the band. First, it assumes returns that are independent with a constant variance, whereas we have already established that there exists heavy tails and long periods of high and low volatility, features common to asset returns [@cont_empirical_2001], and these can make the true sampling variability of the autocorrelations larger than the band shows. In addition, about `r sprintf("%.0f", zero_mid)`% of the days in each series end with an unchanged close, which may reflect infrequent trading; when the last trade of a share is older than the time its price is recorded, the observed returns can show autocorrelation that the underlying returns do not have [@lo_econometric_1990]. Because the first-lag correlation is positive for one share and negative for the other, no single mechanism of this kind can account for both, and we use the correlograms to suggest candidate models only.
+
+We test individual spikes one lag at a time, and with many lags, a few will cross the band by chance as expected. {{tbl:next}} reports the test for $m = 5$, 10 and 20, which are one trading week, two weeks and one month.
+
+Using Ljung-Box test [@ljung_measure_1978] to test all autocorrelations up to a lag $m$ jointly, its statistic is
+$$
+Q(m) = n(n+2)\sum_{k=1}^{m}\frac{\hat{\rho}_k^{2}}{n-k},
+$$
+where $\hat{\rho}_k$ is the sample autocorrelation at lag $k$ and $n$ is the number of returns. Under the null hypothesis that the returns are serially uncorrelated up to lag $m$, the Ljung-Box test result follows a chi-squared distribution with $m$ degrees of freedom.
 
 ```{r arima-return-lb-table}
 return_lb <- map_dfr(tickers, \(tk) ljung_box(ret_of(tk), lb_lags) |> mutate(ticker = tk, .before = 1))
@@ -85,7 +131,16 @@ return_lb |>
             align = c("l", "r", "r", "r", "r", "l"), rule_after = length(lb_lags), full_width = TRUE)
 ```
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+```{r arima-return-lb-facts}
+lb_q <- function(tk, L) sprintf("%.2f", return_lb$q[return_lb$ticker == tk & return_lb$lag == L])
+# The text says the null hypothesis is rejected at every lag with p < 0.0001 and that Ginebra's statistics are the larger;
+# stop if that no longer holds.
+stopifnot("The Ljung-Box results no longer match the text of Section 4" =
+            all(return_lb$p < 0.0001) &&
+            all(return_lb$q[return_lb$ticker == "GSMI"] > return_lb$q[return_lb$ticker == "EMI"]))
+```
+
+Evidence from the tests lead to reject the null hypothesis of no autocorrelation at every lag shown, with p-values below 0.0001 for both companies. The statistic for the first five lags is `r lb_q("EMI", 5)` for Emperador and `r lb_q("GSMI", 5)` for Ginebra against a 5% critical value of `r sprintf("%.2f", qchisq(1 - alpha, 5))`. As expected, Ginebra's is the larger at each lag, in line with its stronger first-lag correlation. Statistically, then, neither return series is white noise, and the null hypothesis of the first research question is rejected at the level of the test. However, we have to look further than this rejection, since the test assumes independent returns with a constant variance under the null hypothesis, and a changing variance can make it reject more often than its nominal level, so the robust standard errors of the next part and the residual diagnostics check whether the dependence survives that correction. The rejection also says that some dependence exists and we point out that it is not that it is useful: whether it is large enough to forecast returns or to cover the cost of trading is examined later on in the last part of this section. What we are able to show is that the test does establish that a model for the mean is needed, and that a low-order autoregressive model is the natural candidate.
 
 ### Expected Specifications and Order Selection
 
@@ -108,7 +163,20 @@ stopifnot("The PACF no longer cuts off after lag 2 for both companies" = all(pac
             !arima_mean[["EMI"]] && arima_mean[["GSMI"]])
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. The expressions below ut labore the expected specification of each company:
+Our expected specification of each company follows from the three integers of the ARIMA$(p,d,q)$ family [@box_time_2015]. The order $d$ is the number of times a series is differenced to make it stationary, $p$ is the number of its own past values that enter the equation (the autoregressive, AR, part), and $q$ is the number of past forecast errors that enter it (the moving-average, MA, part). With the backshift operator $L$, defined by $L r_t = r_{t-1}$, a return series with $d = 0$ follows the ARMA$(p,q)$ model
+$$
+\begin{aligned}
+\phi(L)(r_t - \mu) &= \theta(L)\varepsilon_t, \\
+\phi(L) &= 1 - \phi_1 L - \dots - \phi_p L^p, \qquad \theta(L) = 1 + \theta_1 L + \dots + \theta_q L^q,
+\end{aligned}
+$$
+where $\mu$ is the mean of the series and $\varepsilon_t$ is an innovation with mean zero that is uncorrelated over time. In this section, we treat its variance as constant, while the later GARCH models in Section 5 relaxes that assumption. Fixing a specification requires four decisions: the three integers $p$, $d$ and $q$, and whether the equation includes a constant. We explore each of them in turn for the expected model, which we later compare with the other orders.
+
+The first choice is $d$, which we take from the stationarity tests. The ADF and Phillips-Perron tests did not reject a unit root in the log price of either company and the KPSS test rejected stationarity, whereas all three tests indicated that the returns are stationary. The log price therefore needs one difference to become stationary, and the return, which is that difference, needs none. An ARIMA$(p,1,q)$ model for the log price is the same model as an ARMA$(p,q)$ model for the return, so we write the model on the returns and set $d = 0$. In fact, differencing the returns once more would be over-differencing, as it would wrongly introduce a moving-average root at one and a negative first-lag autocorrelation.
+
+The second and third choices come from the correlograms. For both companies, the PACF has spikes outside the band at lags 1 and 2 and none at lags 3 to 5, which points to $p = 2$. For Emperador, the ACF declines gradually over lags 1 to 3, as an autoregressive process implies. Ginebra's ACF is within the band at lags 3 to 5, which would fit a moving-average process of order 2 equally well, so the correlograms alone cannot separate an AR(2) from an MA(2) for that company. At correlations this small, a low-order moving-average or mixed model would also produce correlograms that are hard to tell apart from these. We therefore set $q = 0$ as the simplest choice that accounts for the PACF, and call the AR(2) the expected specification: a reasoned starting point and not a finding. We later compare it with its neighbors, including models with moving-average terms, and information criteria and robust standard errors to decide the final order.
+
+The fourth choice is whether the equation has a constant, that is, a mean $\mu$ different from zero. We follow the test of the mean done prior. Its t statistic is `r fmt_2(d("EMI", "mean_t"))` for Emperador, which is not different from zero at the 5% level, and `r fmt_2(d("GSMI", "mean_t"))` for Ginebra, whose mean of `r fmt_4(d("GSMI", "mean"))`% a day is different from zero. The expected model of Emperador therefore has no constant and that of Ginebra has one. Leaving out a mean that is not zero would push it into the autoregressive coefficients and leave the residuals with a non-zero mean, whereas estimating a mean that is zero costs only a little precision, so this matters more for Ginebra. Earlier tests also ignore the serial correlation and the changing variance found here, so the next part checks the decision by estimating the selected order of each company with the opposite choice. The expressions below write the expected specification of each company:
 
 $$
 \text{EMI, ARIMA}(2,0,0)\text{ without a constant:}\qquad r_t = \phi_1 r_{t-1} + \phi_2 r_{t-2} + \varepsilon_t
@@ -118,7 +186,7 @@ $$
 \text{GSMI, ARIMA}(2,0,0)\text{ with a constant:}\qquad r_t - \mu = \phi_1 (r_{t-1} - \mu) + \phi_2 (r_{t-2} - \mu) + \varepsilon_t
 $$
 
-Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+In both equations $\phi_1$ and $\phi_2$ are the autoregressive coefficients and $\varepsilon_t$ is the innovation. Ginebra's equation is written in deviations from its mean $\mu$, so that $\mu$ is the average return of the series and the constant of the regression form is $\mu(1 - \phi_1 - \phi_2)$; it is $\mu$ that the estimates of the next part report as the mean. A positive $\phi_1$ means that returns tend to continue in the direction of the previous day and a negative one that they tend to reverse, and the first-lag correlations above lead us to expect a positive coefficient for Emperador and a negative one for Ginebra. If returns were unpredictable, as the weak form of the efficient-market hypothesis implies, every $\phi$ would be zero and each model would reduce to white noise around its mean, which is the null hypothesis we test the estimated coefficients against. For a model to describe a stationary series, the roots of $1 - \phi_1 L - \phi_2 L^2 = 0$ must lie outside the unit circle, which holds when $\phi_1 + \phi_2 < 1$, $\phi_2 - \phi_1 < 1$ and $|\phi_2| < 1$, and we further check the estimates against this condition. The two equations are the specifications we expect based on prior statistical tests, but the following part further estimates them together with the other orders of a grid and selects the model for both Emperador and Ginebra San Miguel.
 
 ## Model Estimation and Selection
 

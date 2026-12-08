@@ -5,26 +5,28 @@ author:
   - Miranda, Lara Stephanie
   - Olaco, Tiarra
   - Roa, Marco Antonio
-subtitle: "FINARTS C02 · Group [number]"
+subtitle: "FINARTS C02 · Group 6"
 professor: "Robert John Baulch"
 date: "10 December 2026"
 toc-title: "Table of Contents"
 bibliography: Case-2-Bibliography.bib
 csl: apa.csl
 nocite: '@*'
-knit: (function(input, ...) { out <- file.path(dirname(input), "..", "output"); dir.create(out, showWarnings = FALSE); rmarkdown::render(input, output_dir = normalizePath(out, winslash = "/"), envir = globalenv(), ...) })
+knit: (function(input, ..., output_format = NULL) { out <- file.path(dirname(input), "..", "output"); dir.create(out, showWarnings = FALSE); formats <- if (is.null(output_format) || identical(output_format, "all")) c("pdf_document", "html_document", "word_document") else output_format; failed <- character(); for (f in formats) tryCatch(rmarkdown::render(input, output_format = f, output_dir = normalizePath(out, winslash = "/"), envir = globalenv(), ...), error = function(e) { message("Knitting failed for ", f, " - ", conditionMessage(e)); failed <<- c(failed, f) }); if (length(failed)) stop("These formats were not built - ", paste(failed, collapse = ", "), call. = FALSE) })
 output:
   pdf_document:
     toc: true
     toc_depth: 4
     includes:
       in_header: cover.tex
+    # report-xref.lua turns {{tbl:next}}, {{fig:prev}} and the like in the text into "Table 7", "Figure 3", ...
+    pandoc_args: ["--lua-filter=report-xref.lua"]
   html_document:
     toc: true
     toc_depth: 4
     # equations as MathML, drawn by the browser itself, so they also show when the file is opened offline
     math_method: mathml
-    pandoc_args: ["--strip-comments", "--lua-filter=report-layout.lua"]
+    pandoc_args: ["--strip-comments", "--lua-filter=report-layout.lua", "--lua-filter=report-xref.lua"]
   word_document:
     toc: true
     toc_depth: 4
@@ -33,7 +35,7 @@ output:
     # native_numbering: Word numbers the captions itself ("Figure 1", "Table 1"), as the PDF does.
     # columns: without it, pandoc sizes the columns of a wide table by the length of their headers;
     # with it, Word fits each column to its contents.
-    pandoc_args: ["--to=docx+native_numbering", "--columns=10000", "--strip-comments", "--lua-filter=report-layout.lua"]
+    pandoc_args: ["--to=docx+native_numbering", "--columns=10000", "--strip-comments", "--lua-filter=report-layout.lua", "--lua-filter=report-xref.lua"]
 ---
 
 ```{r setup, echo=FALSE}
@@ -63,8 +65,16 @@ pacman::p_load(
   rugarch,
 
   # tables in the HTML output (rules between groups of rows, no wrapping of short entries)
-  kableExtra
+  kableExtra,
+
+  # parallel model fitting and the cache of slow results used by Section 5 (see estimation_tools.R)
+  future,
+  furrr,
+  parallelly,
+  rlang
 )
+
+source(here::here("report", "estimation_tools.R"))
 
 # knitr setup
 knitr::opts_chunk$set(
@@ -264,16 +274,16 @@ tbl_placeholder <- function(caption, columns, stub) {
 # PDF: cover.tex prints \coverprofessor, defined here because cover.tex cannot read the YAML header.
 # HTML and Word: the filter report-layout.lua adds the line above the date.
 if (knitr::is_latex_output()) {
-  knitr::knit_meta_add(list(rmarkdown::latex_dependency(
+  invisible(knitr::knit_meta_add(list(rmarkdown::latex_dependency(
     "etoolbox", extra_lines = sprintf("\\def\\coverprofessor{%s}",
-                                      tex_escape(toupper(rmarkdown::metadata$professor %||% ""))))))
+                                      tex_escape(toupper(rmarkdown::metadata$professor %||% "")))))))
 }
 ```
 
 ```{r figure-placement, results='asis'}
 # Plots are numbered "Figure N" through their captions (fig.cap). In the PDF they are pinned where they are written, as the tables are, so no figure floats above the heading it belongs under.
 if (knitr::is_latex_output()) {
-  knitr::knit_meta_add(list(rmarkdown::latex_dependency("float")))
+  invisible(knitr::knit_meta_add(list(rmarkdown::latex_dependency("float"))))
   cat("\\floatplacement{figure}{H}\n")
 }
 ```
@@ -294,9 +304,7 @@ end_date   <- ymd("2025-12-31")
 
 # Executive Summary
 
-lorem ipsum dolor sit amet consectetur adipiscing elit laborum eu voluptate in cupidatat consectetur eos laborum dolor provident magna laboris possimus dolorum sed quidem ut ut quo nulla ipsum ut dolor reprehenderit ut iusto ducimus qui velit in minus nostrud nam pariatur eos pariatur expedita ducimus sunt excepturi qui quod placeat exercitation voluptas adipiscing nam est qui in in eum cumque commodo eiusmod culpa fuga magna eligendi id anim commodo atque tempor harum quis id animi quibusdam quas at qui consequat duis cupidatat cum ea dolorum iusto culpa aliquip soluta voluptas accusamus voluptas at dolor id iusto id vero voluptate quod id quibusdam omnis cumque sint est irure aute nisi deserunt dolor voluptas mollit libero labore est reprehenderit facilis vero facere ducimus sint excepturi atque optio deserunt do aliquip sed imperdiet fuga expedita do similique quibusdam minus occaecat deleniti anim ex deleniti excepteur ducimus rerum eligendi praesentium id sit dolores similique possimus facere soluta facere maxime fuga dolorum ex sit autem aut sit placeat esse laborum est adipiscing est dolor tempore irure velit nam voluptas elit exercitation non dignissimos facere accusamus accusamus ducimus exercitation et assumenda exercitation soluta fugiat pariatur magna esse at officia fuga harum elit dignissimos dolor distinctio in ipsum eligendi odio et minim tempor qui officia qui duis minus sed enim culpa quibusdam consequat exercitation consequat provident quas quis accusamus officia facere officia aute eos irure id aute culpa occaecat culpa consectetur autem dolore velit aliquip cupiditate id temporibus atque ducimus in aliquip dolore sunt nulla aliqua pariatur reprehenderit et non qui occaecat laborum pariatur velit minus nulla nostrud enim assumenda et pariatur cupidatat aute nobis sunt velit non consequatur quibusdam provident tempor molestias ducimus aut pariatur dolorum in vel quidem commodo anim commodo ut et maxime ipsum provident qui quas laboris anim optio voluptas consequat id consequat facilis dolor officia esse expedita voluptas laboris pariatur est fugiat officia molestias dolore fuga corrupti placeat autem ut non id praesentium et magna minus quod lorem quos et sunt eum veniam est sint voluptas commodo harum culpa id est autem quas do voluptas laboris atque ut molestias eos voluptas
-
-lorem ipsum dolor sit amet consectetur adipiscing elit laborum eu voluptate in cupidatat consectetur eos laborum dolor provident magna laboris possimus dolorum sed quidem ut ut quo nulla ipsum ut dolor reprehenderit ut iusto ducimus qui velit in minus nostrud nam pariatur eos pariatur expedita ducimus sunt excepturi qui quod placeat exercitation voluptas adipiscing nam est qui in in eum cumque commodo eiusmod culpa fuga magna eligendi id anim commodo atque tempor harum quis id animi quibusdam quas at qui consequat duis cupidatat cum ea dolorum iusto culpa aliquip soluta voluptas accusamus voluptas at dolor id iusto id vero voluptate quod id quibusdam omnis cumque sint est irure aute nisi deserunt dolor voluptas mollit libero labore est reprehenderit facilis vero facere ducimus sint excepturi atque optio deserunt do aliquip sed imperdiet fuga expedita do similique quibusdam minus occaecat deleniti anim ex deleniti excepteur ducimus rerum eligendi praesentium id sit dolores similique possimus facere soluta facere maxime fuga dolorum ex sit autem aut sit placeat esse laborum est adipiscing est dolor tempore irure velit nam voluptas elit exercitation non dignissimos facere accusamus accusamus ducimus exercitation et assumenda exercitation soluta fugiat pariatur magna esse at officia fuga harum elit dignissimos dolor distinctio in ipsum eligendi odio et minim tempor qui officia qui duis minus sed enim culpa quibusdam consequat exercitation consequat provident quas quis accusamus officia facere officia aute eos irure id aute culpa occaecat culpa consectetur autem dolore velit aliquip cupiditate id temporibus atque ducimus in aliquip dolore sunt nulla aliqua pariatur reprehenderit et non qui occaecat laborum pariatur velit minus nulla nostrud enim assumenda et pariatur cupidatat aute nobis sunt velit non consequatur quibusdam provident tempor molestias ducimus aut pariatur dolorum in vel quidem commodo anim commodo ut et maxime ipsum provident qui quas laboris anim optio voluptas consequat id consequat facilis dolor officia esse expedita voluptas laboris pariatur est fugiat officia molestias dolore fuga corrupti placeat autem ut non id praesentium et magna minus quod lorem quos et sunt eum veniam est sint voluptas commodo harum culpa id est autem quas do voluptas laboris atque ut molestias eos voluptas
+lorem ipsum dolor sit amet consectetur adipiscing elit laborum eu voluptate in cupidatat consectetur eos laborum dolor provident magna laboris possimus dolorum sed quidem ut ut quo nulla ipsum ut dolor reprehenderit ut iusto ducimus qui velit in minus nostrud nam pariatur eos pariatur expedita ducimus sunt excepturi qui quod placeat exercitation voluptas adipiscing nam est qui in in eum cumque commodo eiusmod culpa fuga magna eligendi id anim commodo atque tempor harum quis id animi quibusdam quas at qui consequat duis cupidatat cum ea dolorum iusto culpa aliquip soluta voluptas accusamus voluptas at dolor id iusto id vero voluptate quod id quibusdam omnis cumque sint est irure aute nisi deserunt dolor voluptas mollit libero labore est reprehenderit facilis vero facere ducimus sint excepturi atque optio deserunt do aliquip sed imperdiet fuga expedita do similique quibusdam minus occaecat deleniti anim ex deleniti excepteur ducimus rerum eligendi praesentium id sit
 
 \newpage
 
