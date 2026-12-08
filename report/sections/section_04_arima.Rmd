@@ -190,6 +190,8 @@ In both equations $\phi_1$ and $\phi_2$ are the autoregressive coefficients and 
 
 ## Model Estimation and Selection
 
+Following the identification of the expected model specifications, we estimate and compare alternative ARMA models for both companies based on information criteria and coefficient significance. We further evaluate the selected models using robust standard errors, stability across subsamples, and sensitivity to alternative data choices.
+
 ### Candidate Model Comparison
 
 <!-- Case brief II.B: compare candidates using selection evidence and financial reasoning, not one criterion alone. -->
@@ -268,7 +270,7 @@ candidates <- map_dfr(tickers, \(tk) {
 stopifnot("An ARIMA candidate did not converge" = all(candidates$converged))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} magna aliqua the candidate specifications.
+In order to see if the specified ARMA models were appropriate for both companies, we use exact maximum likelihood to estimate some alternative models. The table {{tbl:next}} shows the possible specifications along with the log-likelihood, AIC, BIC, coefficient significance, and the Ljung-Box test results. This allows us to judge the goodness of fit, model complexity, and any remaining serial correlation.
 
 ```{r arima-candidate-table}
 candidates |>
@@ -282,9 +284,9 @@ candidates |>
             rule_after = sum(candidates$ticker == "EMI"), full_width = TRUE)
 ```
 
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium. The grid of every ARMA(p, q) model with p and q from 0 to 3 gives the lowest AIC to `r grid_best$aic_order[grid_best$ticker == "EMI"]` for Emperador and `r grid_best$aic_order[grid_best$ticker == "GSMI"]` for Ginebra, and the lowest BIC to `r grid_best$bic_order[grid_best$ticker == "EMI"]` and `r grid_best$bic_order[grid_best$ticker == "GSMI"]`.
+Although a higher log-likelihood implies that the model fits the observed data better, adding extra parameters could lead to an overly complicated model. Therefore, both AIC and BIC adjust for this by penalizing the number of estimated parameters. The BIC imposes a heavier penalty due to the size of our sample. The grid of every ARMA(p, q) model with p and q from 0 to 3 gives the lowest AIC to `r grid_best$aic_order[grid_best$ticker == "EMI"]` for Emperador and `r grid_best$aic_order[grid_best$ticker == "GSMI"]` for Ginebra, and the lowest BIC to `r grid_best$bic_order[grid_best$ticker == "EMI"]` and `r grid_best$bic_order[grid_best$ticker == "GSMI"]`.
 
-Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam. {{fig:next}} nisi ut aliquid the AIC and BIC of every model in the grid, measured from the lowest value of each criterion.
+To further examine the differences among the candidate specifications, {{fig:next}} presents the AIC and BIC of every model in the grid relative to the lowest value of each criterion. The closer the value is to zero, the more support there is for the corresponding model. The solid and dashed outlines distinguish the selected and expected model specifications, respectively.
 
 ```{r arima-ic-grid, fig.width=9, fig.height=6.4, fig.cap="AIC and BIC of every ARMA(p, q) model of daily log returns with p and q from 0 to 3, as the difference from the lowest value for each company and criterion (0 = best; constant as in the selected model; solid outline: selected model; dashed outline: expected model)"}
 delta_cap <- 30                                    # differences above this share the lightest colour
@@ -314,7 +316,7 @@ ggplot(ic_grid, aes(factor(q), factor(p, levels = 3:0), fill = pmin(delta, delta
   theme(panel.grid.major = element_blank(), legend.key.width = unit(1.6, "cm"))
 ```
 
-Quis autem vel eum iure reprehenderit qui in ea voluptate velit esse quam nihil molestiae consequatur.
+Based on the model comparison, we select ARIMA(1,0,0) for both companies, departing from the initially expected ARIMA(2,0,0) specifications. Both selected models obtain the lowest BIC within their respective grids while requiring fewer autoregressive parameters. Considering the relatively weak autocorrelation observed in the daily returns of both companies, a more parsimonious specification is preferable. We further assess this selection through coefficient significance, robust standard errors, and model stability in the following subsections.
 
 ### Selected Models and Coefficient Estimates
 
@@ -353,7 +355,7 @@ stopifnot("A selected ARIMA model is missing from the candidates" = nrow(selecte
             })))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next2}} ut enim the selected models and their estimates.
+Following the comparison of the candidate specifications, we select ARIMA(1,0,0) for both companies. {{tbl:next2}} present the selected models and their estimated coefficients, together with their information criteria, residual standard deviations, variance explained, and statistical significance. Emperador's model excludes a constant, while Ginebra's model includes one, consistent with the earlier findings on their mean returns.
 
 ```{r arima-selected-tables}
 selected_summary |>
@@ -374,7 +376,7 @@ selected_coefs |>
             rule_after = sum(selected_coefs$ticker == "EMI"), full_width = TRUE)
 ```
 
-Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit. The estimated equations are:
+The estimated first-order autoregressive coefficient is `r sprintf("%.4f", coef(arima_fits[["EMI"]])[["ar1"]])` for Emperador and `r sprintf("%.4f", coef(arima_fits[["GSMI"]])[["ar1"]])` for Ginebra.  The positive coefficient for Emperador suggests a tendency for returns to continue in the direction of the previous day's movement, while the negative coefficient for Ginebra suggests a tendency towards reversal. All estimated coefficients are statistically significant at the 5% level based on the maximum-likelihood standard errors. The estimated equations are:
 
 ```{r arima-fitted-equations, results='asis'}
 # fitted equation of an ARMA model in LaTeX, with the mean written explicitly when it is estimated
@@ -395,7 +397,7 @@ arma_equation <- function(fit, ticker_name) {
 for (tk in tickers) cat(arma_equation(arima_fits[[tk]], tk))
 ```
 
-Sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.
+Both models chosen satisfy the stationarity condition because their smallest autoregressive root moduli are greater than one. Nevertheless, statistical significance does not imply substantial predictive power. The selected models explain `r sprintf("%.2f", selected_summary$explained[selected_summary$ticker == "EMI"])`% of the return variance for Emperador and `r sprintf("%.2f", selected_summary$explained[selected_summary$ticker == "GSMI"])`% for Ginebra. Given the changing variance and heavy-tailed distributions observed earlier, we further examine the significance of the estimated coefficients using heteroskedasticity-robust standard errors in the following subsection.
 
 ### Robust Standard Errors
 
@@ -460,7 +462,7 @@ stopifnot("The lag-2 coefficient of the expected model is now robustly significa
             all(robust_coefs$ols_p[robust_coefs$role == "Selected" & grepl("^ar", robust_coefs$term)] < alpha))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt [@white_heteroskedasticity_1980]. {{tbl:next}} ut labore et dolore the standard errors of the expected and the selected models with and without the robust correction.
+Given the heavy-tailed distributions and changing variance of daily returns observed earlier, conventional standard errors may provide unreliable estimates of coefficient significance. To address this, we use heteroskedasticity-robust standard errors based on White's method with the HC1 correction [@white_heteroskedasticity_1980]. {{tbl:next}} compares the coefficient estimates, standard errors, and p-values of the expected and selected models using maximum likelihood and heteroskedasticity-robust inference from least-squares estimation.
 
 ```{r arima-robust-table}
 robust_coefs |>
@@ -475,7 +477,7 @@ robust_coefs |>
             rule_after = sum(robust_coefs$ticker == "EMI"), full_width = TRUE)
 ```
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+After applying heteroskedasticity-robust standard errors, the second-lag autoregressive coefficient of the expected ARIMA(2,0,0) model is no longer statistically significant at the 5% level for either company. In contrast, the first-lag autoregressive coefficients of the selected ARIMA(1,0,0) models remain statistically significant. These findings further support the selection of the more parsimonious ARIMA(1,0,0) specification for both companies, as the inclusion of a second autoregressive lag is not sufficiently supported by the robust coefficient tests.
 
 ### Stability across Subsamples
 
@@ -509,7 +511,7 @@ stability_tests <- map_dfr(tickers, \(tk) {
 est_se <- function(est, se) if_else(is.na(est), "-", sprintf("%.4f (%.4f)", est, se))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next2}} sed do eiusmod the selected models estimated on each half of the sample and the test of equal coefficients.
+To determine whether the selected ARIMA models remain stable throughout the period of interest, we divide the sample into two periods: 2016–2020 and 2021–2025. {{tbl:next2}} present the coefficient estimates of the selected models for each period and the results of the robust Wald test. The null hypothesis of the test assumes that the model coefficients remain equal across both periods, while rejection of the null hypothesis suggests a change in the relationship between current and past returns.
 
 ```{r arima-stability-tables}
 sub_fits |>
@@ -531,7 +533,7 @@ stability_tests |>
             align = c("l", "r", "r", "r", "l"), full_width = TRUE)
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+Differences in the estimated coefficients across the two periods may reflect changes in market conditions and investor behavior throughout the decade. However, differences in the estimates alone do not necessarily indicate statistical instability. The robust Wald test yields a p-value of `r fmt_pv4(stability_tests$p[stability_tests$ticker == "EMI"])` for Emperador and `r fmt_pv4(stability_tests$p[stability_tests$ticker == "GSMI"])` for Ginebra. At the 5% significance level, we `r if (stability_tests$p[stability_tests$ticker == "EMI"] < alpha) "reject" else "do not reject"` the null hypothesis of equal coefficients for Emperador and `r if (stability_tests$p[stability_tests$ticker == "GSMI"] < alpha) "reject" else "do not reject"` the null hypothesis for Ginebra. These results provide evidence on whether the selected models can consistently describe the conditional mean of returns across both periods.
 
 ### Sensitivity to Data Choices
 
@@ -573,7 +575,7 @@ version_fits <- data_versions |>
 coef_of <- function(coefs, name, column) { v <- coefs[[column]][coefs$term == name]; if (length(v)) v else NA_real_ }
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} magna aliqua the selected models re-estimated on each version of the data described in Section 2.
+To determine whether our model selection is sensitive to the data preprocessing methods, we re-estimate the selected ARIMA models using the alternative data choices discussed in Section 2. These include retaining market closure observations, using traded prices, filling no-trade days, and excluding multi-day returns where applicable. {{tbl:next}} presents the estimated coefficients, standard errors, Ljung-Box test results, and the model specification with the lowest BIC for each version of the data.
 
 ```{r arima-data-choices-table}
 version_fits |>
@@ -587,7 +589,7 @@ version_fits |>
             align = c("l", "l", "r", "r", "r", "r", "l"), rule_after = 2, full_width = TRUE)
 ```
 
-Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+The comparison allows us to assess whether the estimated autoregressive coefficients and model specifications are affected by differences in data preprocessing. Among the alternative data treatments, ARIMA(1,0,0) obtains the lowest BIC in `r sum(version_fits$bic_order[version_fits$version != "Main series"] == "ARIMA(1,0,0)")` out of `r sum(version_fits$version != "Main series")` cases. Consistency in the coefficient estimates and preferred model specifications would indicate that our findings are not heavily dependent on a particular data treatment. This is particularly important for Ginebra given its relatively infrequent trading during the earlier years of the sample.
 
 ## Residual Diagnostics and Model Adequacy
 
