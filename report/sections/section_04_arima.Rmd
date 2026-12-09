@@ -593,6 +593,8 @@ The comparison allows us to assess whether the estimated autoregressive coeffici
 
 ## Residual Diagnostics and Model Adequacy
 
+Following model estimation and selection, we examine the residuals of the selected ARIMA models to assess their adequacy in describing the conditional mean of daily returns. We evaluate remaining serial correlation, calendar effects, residual distributions, and changes in variance to identify potential limitations of the selected models and establish the need for subsequent GARCH modelling.
+
 ### Residual Plots and Residual ACF
 
 <!-- Case brief II.C: present residual plots and the residual ACF. -->
@@ -612,7 +614,7 @@ resid_acf <- map(set_names(tickers), \(tk) {
 })
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next2}} quis nostrud the residuals of each selected model.
+To assess whether the selected ARIMA models adequately capture the serial dependence of daily returns, we examine their residuals over time and the autocorrelation functions of both the residuals and squared residuals. {{fig:next2}} present these diagnostics for Emperador and Ginebra over the period of interest. While the autocorrelation of residuals is used to identify remaining linear dependence, the autocorrelation of squared residuals helps identify dependence in the variance.
 
 ```{r arima-residual-plots, fig.width=9, fig.height=6.5, fig.cap=c("Emperador (EMI): residuals of the selected ARIMA model over time, and ACF of the residuals and of the squared residuals (lags 1 to 20; dashed lines: approximate 95% band)", "Ginebra San Miguel (GSMI): residuals of the selected ARIMA model over time, and ACF of the residuals and of the squared residuals (lags 1 to 20; dashed lines: approximate 95% band)")}
 for (tk in tickers) {
@@ -632,7 +634,7 @@ for (tk in tickers) {
 }
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+For Emperador, `r sum(abs(resid_acf$EMI[["Residuals"]]) > resid_acf$EMI$band)` of the 20 residual autocorrelations fall outside the approximate 95% confidence bands, compared with `r sum(abs(resid_acf$GSMI[["Residuals"]]) > resid_acf$GSMI$band)` for Ginebra. Meanwhile, the squared residuals show `r sum(abs(resid_acf$EMI[["Squared residuals"]]) > resid_acf$EMI$band)` significant spikes based on the approximate bands for Emperador and `r sum(abs(resid_acf$GSMI[["Squared residuals"]]) > resid_acf$GSMI$band)` for Ginebra. Autocorrelation in the squared residuals suggests that the selected ARIMA models do not fully account for the time-varying volatility of returns. This provides preliminary evidence for the need to model the conditional variance separately using GARCH models. We further examine the statistical significance of the remaining autocorrelation using the Ljung-Box test in the following subsection.
 
 ### Serial Correlation
 
@@ -654,7 +656,7 @@ stopifnot("The squared ARIMA residuals no longer show autocorrelation" =
             all(resid_lb$p[resid_lb$series == "Squared residuals"] < alpha))
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} ullamco laboris the Ljung-Box results [@ljung_measure_1978].
+To formally examine the remaining serial correlation in the selected ARIMA models, we perform the Ljung-Box test on the residuals and squared residuals at lags 5, 10, and 20 [@ljung_measure_1978]. {{tbl:next}} presents the test statistics, degrees of freedom, p-values, and corresponding decisions at the 5% significance level. The null hypothesis assumes that there is no autocorrelation up to the specified lag.
 
 ```{r arima-ljung-box-table}
 resid_lb |>
@@ -665,7 +667,7 @@ resid_lb |>
             align = c("l", "l", "r", "r", "r", "r", "l"), rule_after = 2 * length(lb_lags), full_width = TRUE)
 ```
 
-Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+For the residuals, the null hypothesis of no autocorrelation is rejected at `r sum(resid_lb$ticker == "EMI" & resid_lb$series == "Residuals" & resid_lb$p < alpha)` out of the three tested lag lengths for Emperador and `r sum(resid_lb$ticker == "GSMI" & resid_lb$series == "Residuals" & resid_lb$p < alpha)` for Ginebra. In contrast, the null hypothesis is rejected at all tested lag lengths for the squared residuals of both companies. This indicates that dependence remains in the variance even after modelling the conditional mean of returns. Such findings provide evidence of ARCH effects and support the use of GARCH models to account for time-varying volatility. Any remaining autocorrelation in the residuals is further examined in the following subsection.
 
 ### Remaining Autocorrelation and Calendar Effects
 
@@ -711,7 +713,7 @@ dow_means <- dow_returns |>
   pivot_wider(names_from = day, values_from = mean)
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod the selected models with an added coefficient at lag 6.
+In order to explore further the existence of autocorrelation in the residuals, the selected ARIMA models are enhanced through an additionalautoregressive coefficient at lag 6. In  {{tbl:next}}, the two models are compared through their AIC, BIC, coefficient significance, and Ljung-Box test results in order to establish whether the inclusion of the sixth lag improves model adequacy to justify adding a new parameter.
 
 ```{r arima-lag6-table}
 lag6_fits |>
@@ -728,7 +730,7 @@ lag6_fits |>
 stopifnot("The lag-6 coefficient is now robustly significant" = all(na.omit(lag6_fits$lag6_robust_p) >= alpha))
 ```
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris. {{tbl:next}} nisi ut aliquip the average return on each day of the week.
+The sixth-lag autoregressive coefficient is not statistically significant at the 5% level for either company when heteroskedasticity-robust standard errors are used. Therefore, there is insufficient statistical evidence to justify retaining this additional parameter, further supporting the selection of the more parsimonious ARIMA(1,0,0) models. We also examine whether calendar effects contribute to the remaining dependence in daily returns. {{tbl:next}} presents the average returns for each day of the trading week alongside the results of the robust Wald test for equal weekday means.
 
 ```{r arima-dow-table}
 dow_means |>
@@ -740,13 +742,13 @@ dow_means |>
             align = c("l", "r", "r", "r", "r", "r", "r", "r", "r"), full_width = TRUE)
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+Although average daily returns may differ across weekdays, these differences do not necessarily indicate statistically significant calendar effects. The robust Wald test yields a p-value of `r fmt_pv4(dow_tests$p[dow_tests$ticker == "EMI"])` for Emperador and `r fmt_pv4(dow_tests$p[dow_tests$ticker == "GSMI"])` for Ginebra. At the 5% significance level, we `r if (dow_tests$p[dow_tests$ticker == "EMI"] < alpha) "reject" else "do not reject"` the null hypothesis of equal weekday means for Emperador and `r if (dow_tests$p[dow_tests$ticker == "GSMI"] < alpha) "reject" else "do not reject"` the null hypothesis for Ginebra. These results indicate whether the day of the week contributes additional explanatory power to the conditional mean of daily returns.
 
 ### Residual Distribution and Variance
 
 <!-- Case brief II.C: examine the residual distribution; note non-normality or changing variance. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next2}} nisi ut aliquip the distribution of the residuals.
+In order to further assess the accuracy of the selected ARIMA models, we consider the distribution of the standardized residuals. {{fig:next2}} illustrates the histogram and normal Q-Q plots of the residual distribution for Emperador and Ginebra. The histogram helps to compare the distributions to the standard normal, whereas the Q-Q plot is used to determine departures from the normal distribution, especially in the tails of the distribution.
 
 ```{r arima-residual-distribution, fig.width=9, fig.height=4.2, fig.cap=c("Emperador (EMI): distribution of the standardised ARIMA residuals, with a standard normal curve (left; horizontal axis limited to -6 to 6), and normal Q-Q plot (right)", "Ginebra San Miguel (GSMI): distribution of the standardised ARIMA residuals, with a standard normal curve (left; horizontal axis limited to -6 to 6), and normal Q-Q plot (right)")}
 z_limit <- 6
@@ -779,7 +781,7 @@ for (tk in tickers) {
 }
 ```
 
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium. {{tbl:next}} totam rem aperiam the distribution of the residuals and how their spread changes from year to year.
+Departures from the standard normal curve and the reference line in the Q-Q plots may indicate that the residuals are not normally distributed. To further evaluate these distributions, {{tbl:next}} presents the descriptive statistics of the residuals, including skewness, excess kurtosis, and the results of the Jarque-Bera normality test. The lowest and highest yearly standard deviations are also reported to examine whether the variability of the residuals remains consistent throughout the sample period.
 
 ```{r arima-residual-distribution-table}
 yearly_resid_sd <- arima_resid |>
@@ -816,17 +818,19 @@ resid_rows |>
             align = c("l", "r", "r"), full_width = TRUE)
 ```
 
-Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores.
+The excess kurtosis of the residuals is `r fmt_2(resid_dist$exkurt[resid_dist$ticker == "EMI"])` for Emperador and `r fmt_2(resid_dist$exkurt[resid_dist$ticker == "GSMI"])` for Ginebra, compared with zero for a normal distribution. The Jarque-Bera test yields p-values of `r fmt_p(resid_dist$jb_p[resid_dist$ticker == "EMI"])` and `r fmt_p(resid_dist$jb_p[resid_dist$ticker == "GSMI"])`, respectively. At the 5% significance level, we `r if (resid_dist$jb_p[resid_dist$ticker == "EMI"] < alpha) "reject" else "do not reject"` the null hypothesis of normality for Emperador and `r if (resid_dist$jb_p[resid_dist$ticker == "GSMI"] < alpha) "reject" else "do not reject"` the null hypothesis for Ginebra. Moreover, the yearly standard deviation of residuals ranges from `r fmt_2(resid_dist$sd_low[resid_dist$ticker == "EMI"])`% to `r fmt_2(resid_dist$sd_high[resid_dist$ticker == "EMI"])`% for Emperador and from `r fmt_2(resid_dist$sd_low[resid_dist$ticker == "GSMI"])`% to `r fmt_2(resid_dist$sd_high[resid_dist$ticker == "GSMI"])`% for Ginebra. Together with the autocorrelation observed in the squared residuals, these differences in volatility support the need for modelling the conditional variance separately.
 
 ### Adequacy of the Conditional Mean
 
 <!-- Case brief II.C: conclude from diagnostics, not only fit statistics. If there is volatility clustering or ARCH effects, explain why a volatility model may be needed. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed quia non numquam eius modi tempora incidunt ut labore et dolore magnam aliquam quaerat voluptatem.
+From the model estimation and diagnostic results, the chosen ARIMA(1,0,0) models present parsimonious models that capture the conditional means of daily stock returns for the two firms. The statistical significance of the autoregressive terms at the first lag based on heteroskedasticity-robust statistics makes them good choices in the models despite the presence of some degree of autocorrelation in the residuals. The fact that no other lags of autoregressive terms are statistically significant justifies this decision. Nevertheless, the adequacy of these models should not be interpreted as evidence of substantial predictive power.
 
-Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam, nisi ut aliquid ex ea commodi consequatur.
+Despite accounting for part of the serial dependence in returns, the selected ARIMA models do not adequately describe their conditional variance. The significant autocorrelation in the squared residuals indicates that volatility remains dependent on past shocks. Consequently, we retain the selected ARIMA specifications as the basis for the conditional mean equations and proceed with GARCH modelling in Section 5 to capture volatility clustering and time-varying variance.
 
 ## Forecast Evaluation and Economic Significance
+
+After estimating and performing the diagnostics tests of the selected ARIMA models, we consider their forecasting performance and economic significance. We compare their one-day-ahead forecasts against alternative models and simple benchmarks to determine whether the observed serial dependence provides meaningful predictive power. We further investigate whether the predictability in daily returns is economically significant relative to the cost of trading in the Philippine Stock Exchange.
 
 ### One-Day-Ahead Forecasts in 2025
 
@@ -885,7 +889,7 @@ oos_eval <- oos |>
   arrange(ticker, forecast)
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit, using the Diebold-Mariano test [@diebold_comparing_1995; @harvey_testing_1997]. {{tbl:next}} sed do eiusmod the accuracy of the one-day-ahead forecasts for 2025.
+To evaluate the forecasting performance of the selected ARIMA models, we conduct a pseudo-out-of-sample assessment of daily log returns in 2025. The selected and expected ARIMA models are re-estimated for each forecast using only the observations available before that day. Their forecasting performance is compared against the historical mean and zero-return benchmarks using the root mean squared error (RMSE), mean absolute error (MAE), directional accuracy, and the Diebold-Mariano test [@diebold_comparing_1995; @harvey_testing_1997]. {{tbl:next}} presents the accuracy of the one-day-ahead forecasts for both companies.
 
 ```{r arima-oos-table}
 oos_eval |>
@@ -904,7 +908,7 @@ oos_eval |>
             align = c("l", "l", "r", "r", "r", "r", "r", "r", "r"), rule_after = length(forecast_labels), full_width = TRUE, header_width = 14)
 ```
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip. {{fig:next}} duis aute irure the cumulative gain in squared error over the zero forecast during 2025.
+The RMSE of the selected ARIMA model relative to the zero-return benchmark is `r sprintf("%.4f", oos_eval$rel_rmse[oos_eval$ticker == "EMI" & oos_eval$forecast == "model"])` for Emperador and `r sprintf("%.4f", oos_eval$rel_rmse[oos_eval$ticker == "GSMI" & oos_eval$forecast == "model"])` for Ginebra. A value below one indicates an improvement in forecasting accuracy relative to the benchmark, while a value above one indicates poorer performance. The Diebold-Mariano test yields p-values of `r fmt_pv4(oos_eval$dm_p[oos_eval$ticker == "EMI" & oos_eval$forecast == "model"])` and `r fmt_pv4(oos_eval$dm_p[oos_eval$ticker == "GSMI" & oos_eval$forecast == "model"])`, respectively. At the 5% significance level, we `r if (oos_eval$dm_p[oos_eval$ticker == "EMI" & oos_eval$forecast == "model"] < alpha) "reject" else "do not reject"` the null hypothesis of equal mean squared forecast errors for Emperador and `r if (oos_eval$dm_p[oos_eval$ticker == "GSMI" & oos_eval$forecast == "model"] < alpha) "reject" else "do not reject"` the null hypothesis for Ginebra. To examine how forecasting performance changes throughout the year, {{fig:next}} presents the cumulative reduction in squared forecast error relative to the zero-return benchmark.
 
 ```{r arima-oos-figure, fig.width=9, fig.height=5.5, fig.cap="Cumulative reduction in squared forecast error relative to the zero (no-change) forecast, one-day-ahead forecasts of daily log returns, 2025 (rising line: the forecast is doing better than zero)"}
 oos_cum <- oos |>
@@ -936,7 +940,7 @@ ggplot(oos_cum, aes(date, gain, linetype = forecast)) +
   theme_report
 ```
 
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+An increase in the value of the cumulative gain suggests that the forecasting model is doing better compared to the zero return benchmark over that interval, whereas a decrease in value means poor performance. By the end of 2025, the cumulative gain of the selected ARIMA model is `r sprintf("%.2f", tail(oos_cum$gain[oos_cum$ticker == "EMI" & oos_cum$forecast == "Selected ARIMA model, AR(1)"], 1))` squared percentage points for Emperador and `r sprintf("%.2f", tail(oos_cum$gain[oos_cum$ticker == "GSMI" & oos_cum$forecast == "Selected ARIMA model, AR(1)"], 1))` for Ginebra. Positive cumulative gains represent an overall decrease in squared forecast errors relative to the benchmark. Nevertheless, a better statistical forecasting accuracy does not necessarily mean profitable trading opportunities, especially when taking into account the presence of transaction costs.
 
 ### Economic Size of the Autocorrelation
 
@@ -975,7 +979,7 @@ econ <- map_dfr(tickers, \(tk) {
 })
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit [@pse_fees; @ra_12214_2025]. {{tbl:next}} sed do eiusmod the cost of buying and then selling shares on the PSE.
+Despite the significance ofthe estimated autoregressive coefficients, the economic significance of these coefficients depends on the predictable component of returns compared to the transaction cost. In order to evaluate the cost of transactions, the costs associated with buying and subsequently selling shares on the Philippine Stock Exchange is considered, which consists of the cost of the brokerage commission, transaction fees, and stock transaction tax [@pse_fees; @ra_12214_2025]. {{tbl:next}} contains the estimated round trip cost before and after the stock transaction tax reduction, which occurred on 1 July 2025.
 
 ```{r arima-cost-table}
 bind_rows(
@@ -990,7 +994,7 @@ bind_rows(
             align = c("l", "r", "r", "r"), rule_after = nrow(cost_items), full_width = TRUE)
 ```
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris. {{tbl:next}} excepteur sint occaecat the change in expected returns implied by the selected models after a move of a given size, next to the cost of trading on it.
+The estimated round-trip transaction cost decreased from `r sprintf("%.2f", cost_before)`% to `r sprintf("%.2f", cost_after)`% following the reduction in the stock transaction tax from 0.6% to 0.1%.  Despite the reduction of the cost of transaction, the proportion of predictable returns still has to be sufficient to cover these expenses. {{tbl:next}} presents the changes in expected returns implied by the selected ARIMA models following an upward movement equivalent to one standard deviation and a larger movement of 5%. We examine the expected response on the following day and the cumulative response over the next ten trading days, comparing their economic magnitude with the estimated round-trip transaction costs.
 
 ```{r arima-economic-table}
 econ |>
@@ -1007,4 +1011,4 @@ econ |>
             align = c("l", "l", "r", "r", "r", "r", "l", "l"), rule_after = 2, full_width = TRUE)
 ```
 
-Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.
+The presence of a positive autoregressive coefficient for Emperador means  a tendency towards return continuation, whereas the presence of a negative autoregressive coefficient for Ginebra means a tendency towards return reversal. Among the four scenarios examined, the absolute cumulative change in expected returns over the next ten trading days exceeds the estimated round-trip transaction cost in `r sum(abs(econ$next_10) > cost_before)` cases before the tax reduction and `r sum(abs(econ$next_10) > cost_after)` cases following the reduction. TAs can be seen from the above comparison, it is worth emphasizing that there is a difference between statistical significance and economic significance, since detecting serial dependence in returns does not necessarily establish a profitable trading opportunity. Furthermore, the estimated transaction costs do not fully account for additional trading frictions, such as bid-ask spreads and slippage. Therefore, the statistical evidence of return predictability should be interpreted cautiously when assessing the practical implications of the selected ARIMA models and the weak-form efficient-market hypothesis.
