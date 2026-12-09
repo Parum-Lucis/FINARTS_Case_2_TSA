@@ -1,0 +1,160 @@
+# Section 1: Introduction
+
+## Rationale
+
+The price of a listed share can be described as the market's running estimate of a firm's future cash flows, discounted for risk. Of particular interest are the expected return, which compensates the investor for holding the share, and the volatility of the return, which measures the uncertainty around it. With these two quantities, we can succinctly summarize how a stock price moves from one day to the next. Financial theory holds that the first is notoriously hard to forecast: in an informationally efficient market, returns should be close to unpredictable from past prices alone [@fama_efficient_1970]. The second is far more predictable. @mandelbrot_variation_1963 showed that large price changes in financial markets tend to be followed by large changes of either sign, and small changes by small ones. In effect, periods of turbulent and calm activity alternate. Together with fat-tailed return distributions and little autocorrelation in the returns themselves, this volatility clustering is among the most robust empirical regularities of financial markets [@cont_empirical_2001].
+
+A volatility forecast has direct use for finance stakeholders. In financial practice, position limits, margin and capital requirements, option prices and portfolio weights all depend on how large future price movements are expected to be. Among these, value at risk (VaR), the loss that should be exceeded only with a stated small probability, is a function of the forecast volatility and of the shape of the return distribution [@jorion_value_2007]. A volatility forecast that is too low leaves a position under-protected, while one that is too high ties up capital that could have been used elsewhere. The usefulness of a model therefore depends less on how well it fits the past than on whether its forecasts are calibrated, that is, whether realized outcomes fall where the model says they should.
+
+In this paper, we also consider that the same underlying conditions may affect two firms in the same industry unevenly. Market-wide movements, interest rates, and consumer demand reach every listed alcoholic-beverage producer. However, each firm also carries risks of its own, such as its product mix, markets, financing, ownership, and share liquidity. Hence, Emperador Inc. (EMI) and Ginebra San Miguel Inc. (GSMI) are selected to study the alcoholic-beverage industry in the Philippines. Both are listed on the Philippine Stock Exchange (PSE) and exposed to the same excise regime and consumer environment, yet their businesses differ in ways that may affect their historical returns: Emperador holds an international portfolio of brandy and Scotch whisky brands, while Ginebra is primarily a domestic producer of gin, as the company profiles below describe [@emperador_annual_2024; @gsmi_17a_2023].
+
+Their shares also differ in size and trading activity, which matters for measurement as well as for risk, because @lo_econometric_1990 show that infrequent trading can distort observed returns and induce spurious serial correlation. A side-by-side analysis therefore allows us to determine whether the two shares show different return and volatility dynamics or are simply two readings of the same industry factor.
+
+The market itself adds to the research interest. The PSE is an emerging market, and volatility in emerging equity markets behaves differently from that in developed markets and depends on local as well as global information [@bekaert_emerging_1997], so results established mainly on large, liquid markets cannot be assumed to carry over. Our period of interest also spans a decade that includes the 2018 inflation episode, the 2020 pandemic shock, and the monetary tightening of 2022 to 2023, which gives a setting in which return behavior, volatility regimes and forecast reliability can all be examined on the same footing.
+
+## Related Literature
+
+### Return Predictability and Market Efficiency
+
+According to @fama_efficient_1970, the weak form of the efficient-market hypothesis states that past prices contain no information that can be used to forecast returns. Applied to time series, this implies that returns should be a white-noise series or close to it. The autoregressive integrated moving average (ARIMA) framework of Box and Jenkins offers a systematic way to test this hypothesis on data: the sample autocorrelation and partial autocorrelation functions suggest the orders of the model, information criteria choose among candidate models, and residual tests check for leftover dependence [@box_time_2015; @ljung_measure_1978]. Yet evidence of serial correlation in a stock's returns does not by itself refute efficiency. @lo_econometric_1990 argue that nonsynchronous trading, in which a share's last trade is older than the time at which its price is recorded, creates apparent autocorrelation in the observed series even when the underlying returns are unpredictable. In addition, any predictability must be large enough to survive transaction costs to be economically meaningful.
+
+Furthermore, before a model is fitted, the series must be shown to be suitable for it. @granger_spurious_1974 showed that regressions on non-stationary series can produce relationships that appear significant but are spurious. We therefore examine the stationarity of log prices and returns through the augmented Dickey-Fuller and Phillips-Perron tests of a unit root and the KPSS test of stationarity [@dickey_distribution_1979; @said_testing_1984; @phillips_testing_1988; @kwiatkowski_testing_1992]. The conclusions of these tests can depend on the lag length [@schwert_tests_1989] and on the deterministic terms, so we report them under more than one setting, with p-values from the approximations of @mackinnon_numerical_1996. Likewise, we measure returns in logarithms because log returns add across periods, which is what the aggregation of daily variances into a 30-day forecast requires, and because they are close to simple returns for the small daily changes involved [@hudson_calculating_2015].
+
+### Conditional Heteroskedasticity and the GARCH amily
+
+Engle's autoregressive conditional heteroskedasticity (ARCH) model established that the variance of a return depends on the squares of its recent shocks [@engle_autoregressive_1982], and Bollerslev's generalized version (GARCH) added lagged variances, so that a long memory in volatility could be represented with a few additional parameters [@bollerslev_generalized_1986]. A GARCH(1,1) specification has been found adequate for many financial return series [@bollerslev_arch_1992]. We extend this specification along three lines relevant to our study.
+
+*Asymmetry.* Stock volatility often rises more after a fall in price than after a rise of the same size. The GJR model therefore adds a term that applies only to negative shocks [@glosten_relation_1993], and the exponential GARCH (eGARCH) models the logarithm of the variance and lets the sign and the size of the previous shock enter separately [@nelson_conditional_1991]. Moreover, the news impact curve and the sign-bias tests give a way to check whether a fitted model has captured the asymmetry in the data [@engle_measuring_1993].
+
+*Persistence and components.* Estimated persistence is often close to one, so that shocks to volatility appear never to die out. A part of this may reflect shifts in the unconditional variance, which a fixed-parameter model mistakes for persistence [@lamoureux_persistence_1990]. The component GARCH model of @engle_longrun_1999 separates a slowly moving long-run level of variance from short-run deviations around it, and formal tests for parameter constancy and for breaks in variance help to judge whether single parameter set is credible over a decade [@nyblom_testing_1989; @hansen_testing_1992; @inclan_use_1994; @sanso_testing_2004].
+
+*Error distributions.* Standardized residuals from a GARCH model with normal errors are usually still too heavy-tailed. The Student-t distribution [@bollerslev_conditionally_1987] and its skewed version [@fernandez_bayesian_1998] help to address this, but the Student-t has no finite fourth moment when its degrees of freedom are at or below four. Distributions that are heavy-tailed and skewed but have all moments finite, such as the normal inverse Gaussian and Johnson's SU, are alternatives [@barndorff_normal_1997; @johnson_systems_1949], and the fit of the chosen distribution can be tested directly [@vlaar_message_1993].
+
+### Forecasting and its Evaluation
+
+Surveys of volatility forecasting find that no model is uniformly best, that a simple GARCH(1,1) is often hard to beat out of sample, and that evidence about forecast accuracy depends on how it is measured [@poon_forecasting_2003; @hansen_forecast_2005]. Because true volatility is never observed, forecasts are compared with a noisy proxy, such as the squared return, and only some loss functions rank forecasts correctly under such noise [@patton_volatility_2011]. Differences in loss between two models can be tested formally, with a correction for small samples [@diebold_comparing_1995; @harvey_testing_1997]. Where the forecast is used to set a VaR, the number and the independence of the days on which losses exceed it provide a direct test of calibration [@kupiec_techniques_1995; @christoffersen_evaluating_1998]. Finally, a forecast built from estimated parameters inherits their sampling error, which can be reflected by repeating the forecast over parameter vectors drawn from the estimated distribution [@krinsky_approximating_1986]. A forecast presented without this account of uncertainty, and without a check on data outside the estimation sample, gives a false impression of precision.
+
+## Analytical Framework
+
+Our study treats the daily log return, $r_t = 100 \times \ln(P_t / P_{t-1})$, as a stochastic process with a conditional mean and a conditional variance. Writing $\mathcal{F}_{t-1}$ for the information available at the close of day $t-1$,
+
+$$
+r_t = \mu_t + \varepsilon_t, \qquad \mu_t = \operatorname{E}(r_t \mid \mathcal{F}_{t-1}), \qquad
+\varepsilon_t = \sigma_t z_t, \qquad \sigma_t^2 = \operatorname{Var}(r_t \mid \mathcal{F}_{t-1}),
+$$
+
+where $z_t$ is an independent standardized shock with mean zero and unit variance. The mean $\mu_t$ is modeled by an ARMA process. Since a log return is the first difference of the log price, an ARIMA$(p,1,q)$ model for the log price is the same thing as an ARMA$(p,q)$ model for the return, and the stationarity tests later decide whether the differencing is needed. 
+
+The variance $\sigma_t^2$ is modeled by a member of the GARCH family. The simplest, the GARCH(1,1), is
+
+$$
+\sigma_t^2 = \omega + \alpha\,\varepsilon_{t-1}^2 + \beta\,\sigma_{t-1}^2, \qquad \omega > 0,\ \alpha, \beta \ge 0,
+$$
+
+in which $\alpha$ measures the reaction of volatility to the latest shock and $\beta$ its memory of the past. When $\alpha + \beta < 1$ the process is covariance-stationary, shocks to the variance decay at the rate $\alpha + \beta$, and the variance reverts to the long-run level $\bar{\sigma}^2 = \omega / (1 - \alpha - \beta)$. The asymmetric, component and heavy-tailed variants compared later modify either the variance equation or the distribution of $z_t$.
+
+The quantity forecast is the volatility over the next 30 trading days. Let $\sigma_{T+h|T}^2$ be the forecast, made at the end of the sample on day $T$, of the variance of the return $h$ days ahead. The 30-day volatility is
+
+$$
+\hat{\sigma}_{T,30} = \sqrt{\frac{1}{30} \sum_{h=1}^{30} \sigma_{T+h|T}^2}, \qquad
+\text{annualized:}\quad \hat{\sigma}_{T,30}\sqrt{N},
+$$
+
+where $N$ is the average number of PSE trading days in a year. For the GARCH(1,1), $\sigma_{T+h|T}^2 = \bar{\sigma}^2 + (\alpha + \beta)^{h-1}(\sigma_{T+1|T}^2 - \bar{\sigma}^2)$, so that the forecast moves from today's conditional variance toward the long-run level, and the speed of that move depends on the persistence. This is why we compare the two companies on the forecast horizon, the persistence of volatility and the long-run level. We use a horizon of 30 trading days, which is long enough for mean reversion to show yet short enough for current conditions to matter.
+
+As such, our framework rests on two assumptions: that once the conditional mean is modeled, the standardized shocks $z_t$ are independent and follow the fitted distribution, and that the parameters are stable across the sample, as tested by our diagnostics.
+
+## Research Questions and Hypotheses
+
+Our preceding review shows that modeling returns and volatility are well established, but, to date, there is a lack of their use to compare individual PSE-listed shares. Thus, in seeking an effective analysis of EMI and GSMI, we form a reproducible comparison methodology, such that that difference in the results should reflect the firms and not the way each was treated methodologically. We are also transparent about our choices: the mean specification, the variance model and the error distribution are selected by stated criteria, and where our evidence is mixed, we also show how much the choice impacts results. It must also be validated: forecasts are checked against outcomes that the models did not see and are reported together with their uncertainty. The problem addressed by this study is thus how to characterize the return and volatility dynamics of these two similar traded shares. This leads to our central question:
+
+> How do the return behavior and time-varying volatility of EMI and GSMI differ over 2016 to 2025, and what do their 30-trading-day volatility forecasts imply for market risk?
+
+More particularly, we ask the following:
+
+1. **Return behavior.** What distributional, stationarity and dependence properties do the daily log returns of the two companies have, and which ARIMA specification adequately describes the conditional mean of each series? Sections 3 and 4 examine this.
+2. **Volatility.** Which GARCH-family model and error distribution best capture volatility clustering, persistence and asymmetry for each company? Section 5 examines this.
+3. **Forecasting.** How do the 30-trading-day volatility forecasts of the two companies compare, how uncertain are they, and how did comparable forecasts perform on data outside the estimation sample? Sections 5 and 6 examine this.
+
+```{r hypotheses-table}
+tibble::tribble(
+  ~Question, ~`Null hypothesis`, ~`Our Expectation`, ~`Tests (section)`,
+  "1", "Returns are serially uncorrelated, so past returns carry no information of economic value", "Not rejected in economic terms: log prices have a unit root and returns do not, and any dependence is weak and small relative to trading costs", "ADF, Phillips-Perron and KPSS (3); Ljung-Box, out-of-sample forecasts and trading-cost comparison (4)",
+  "2", "The conditional variance is constant and the errors are normal", "Rejected: volatility clusters and is persistent, errors are heavy-tailed, and any asymmetry is modest for a consumer-staples share", "ARCH-LM, likelihood-ratio and sign-bias tests (5)",
+  "3", "The forecasts are well calibrated: realized volatility and VaR exceedances are consistent with them", "Not rejected: forecast volatility reverts toward the long-run level, realized volatility falls inside the 90% band, and VaR exceedances match the nominal rate", "Kupiec and Christoffersen tests; holdout of the first 30 trading days of 2026 (5, 6)"
+) |>
+  fit_kable(caption = "Hypotheses, expectations and tests", align = c("c", "l", "l", "l"), full_width = TRUE)
+```
+
+We conduct tests at the 5% significance level, and wherever the mean equation is tested, the standard errors are robust to heteroskedasticity [@white_heteroskedasticity_1980]. The test for ARCH effects is that of @engle_autoregressive_1982, while the others are cited in the literature review above.
+
+## Objectives
+
+In reflection of the research questions, our general objective is to characterize and compare the return and volatility dynamics of EMI and GSMI, and to forecast their volatility over the next 30 trading days/ The specific objectives are to:
+
+1. **Model return behavior.** Describe the distribution and volatility of the returns and test their stationarity; and select and check ARIMA models, including whether the dependence they capture has economic value after trading costs (Section 4).
+2. **Model volatility.** Test for ARCH effects, then estimate and compare symmetric, asymmetric and component GARCH specifications under normal and heavy-tailed errors, judged by likelihood-based criteria, robust parameter inference and residual and stability diagnostics.
+3. **Forecast and compare.** Produce 30-trading-day volatility forecasts and value-at-risk figures with uncertainty, evaluate them out of sample, using re-estimation over 2025 and the holdout of early 2026, and compare the two companies, drawing out market risk implications and model limits.
+
+## Background of the Asset Universe
+
+### Industry Background
+
+The Philippine Stock Exchange (PSE) classifies the Food, Beverage & Tobacco (FBT) sub-sector under the Industrial Sector, alongside other sub-sectors such as Electricity, Energy, Power & Water; Construction, Infrastructure & Allied Services; Chemicals; Electrical Components & Equipment; and Other Industrials [@pse_sector_guide]. Under the PSE's sector classification guide, the classification of listed companies is primarily determined by their revenue-generating business activities. Companies are generally classified according to the proportion of revenue generated from their respective business activities, with the PSE conducting periodic reviews based on financial reports and significant changes in business operations [@pse_sector_guide].
+
+Specifically, the Philippine alcoholic beverages industry is a segment of the broader beverage market, comprising three major categories: beer, wine, and spirits. The spirits category includes brandy, gin, whisky, rum, vodka, and other distilled alcoholic beverages. These products are distributed through various channels, including supermarkets, convenience stores, specialty retailers, restaurants, bars, and online platforms. The industry caters to different consumer preferences and market segments, with product differentiation influenced by factors such as pricing, alcohol content, brand recognition, packaging, and quality.
+
+According to @imarc_philippines_alcohol_2025, the Philippine alcoholic beverages market reached an estimated value of USD 7.2 billion in 2025 and is projected to grow to USD 8.6 billion by 2034. This represents a compound annual growth rate (CAGR) of 2.00% from 2026 to 2034. We highlight that beer remains the dominant category, accounting for approximately 72% of overall alcohol consumption, while wine and spirits account for the remaining share [@imarc_philippines_alcohol_2025]. The market's development is supported by rising disposable incomes, an expanding middle class, urbanization, and tourism growth, which all help contribute to changes in consumer purchasing power and consumption patterns.
+
+Furthermore, the local industry continues to experience changes in consumer preferences and purchasing behavior. Premiumization has encouraged demand for higher-end alcoholic beverages, including specialty spirits and imported products. Conversely, the expansion of ready-to-drink (RTD) beverages has also introduced more convenient options for consumers, while digital platforms and licensed alcohol delivery services have provided additional distribution channels. Manufacturers have also responded to these developments through product innovation, new flavors, improved packaging, and digital marketing strategies to strengthen their market presence and reach different consumer segments. Despite these opportunities, the industry also faces several challenges, including inflation, increasing production and distribution costs, intense competition, and evolving consumer preferences. Government regulations, particularly excise taxes and policies concerning alcohol production, distribution, advertising, and consumption, also influence industry operations.
+
+### Emperador Inc. (EMI)
+
+Emperador Inc. is a holding company listed on the PSE whose subsidiaries distill, bottle and distribute brandy, Scotch whiskey and other alcoholic beverages. Founded in 1979, it grew into the largest liquor company in the Philippines and, according to its parent, the world's largest brandy manufacturer [@alliance_emperador_profile]. It is a subsidiary of Alliance Global Group, Inc., a listed conglomerate with interests in real estate, food and beverage, quick-service restaurants, and tourism-entertainment and gaming. Alliance Global held 65.6% of Emperador's shares on record at 30 June 2024 [@emperador_share_info], and only about 21% of the shares were freely traded in April 2025 [@camus_emperador_2025].
+
+From 2014, Emperador broadened its business beyond the domestic market through two major acquisitions [@alliance_emperador_profile]. Whyte & Mackay, a Scotch whisky maker whose five distilleries in Scotland produce The Dalmore, Jura, Fettercairn and Tamnavulin, gave the group a position in premium single malts. Bodegas Fundador, which presents itself as Spain's biggest and oldest brandy maker and whose marquee brand Fundador dates from 1874, added a European brandy business. Through these subsidiaries, the group now manufactures in the Philippines, Scotland, Spain and Mexico, which allows it to combine high-volume domestic sales with higher-priced premium spirits sold overseas.
+
+The company's size and reach are further reflected in its financial profile. Revenue was PHP 61.6 billion in 2024, of which brandy contributed 59% and Scotch whisky 41% [@camus_emperador_2025; @emperador_sustainability_2024]. Emperador has 15.7 billion shares outstanding [@emperador_annual_2024], rejoined the PSE Index (PSEi) on 14 February 2022 [@pse_index_2022], and added a secondary listing on the Singapore Exchange on 14 July 2022 [@emperador_annual_2024]. Because a large share of its revenue is earned abroad, we remark its earnings are exposed to foreign currencies as well as to the Philippine economy, a feature that distinguishes it from Ginebra and that may be reflected in the behavior of its returns.
+
+### Ginebra San Miguel Inc. (GSMI)
+
+Ginebra San Miguel Inc. traces its gin to a formula first made in 1834 at a Manila distillery owned by Antonio Ayala and Domingo Roxas under Ayala y Cia, and production passed to La Tondeña Distillers in 1924 [@sanmiguel_archive_ginebra]. San Miguel Corporation acquired a stake in La Tondeña in 1987 and renamed it La Tondeña Distillers, Inc., which became Ginebra San Miguel, Inc. in 2003. In 2012 the company acquired East Pacific Star Bottlers Philippines, Inc., an expansion that @sanmiguel_archive_ginebra credits with solidifying its status as the world's largest gin producer. Today, GSMI manages the hard liquor business of San Miguel Corporation and dominates the Philippine gin market with its flagship product, Ginebra San Miguel.
+
+Aside from its main lineup of gin, which includes G.S.M. Blue and GSM Premium Gin, GSMI also  produces a wide variety of locally made spirits and specialty drinks for Filipino consumers, sold through supermarkets, sari-sari stores, bars and restaurants. Its catalog features brands such as Primera Light Brandy, Vino Kulafu and Antonov Vodka, with Tondeña Manila Rum as its exporting brand. Distilleries and bottling facilities across the Philippines, and joint ventures in Thailand licensed to manufacture and distribute spirits, further support these activities [@gsmi_17a_2023].
+
+GSMI is a subsidiary of San Miguel Corporation: San Miguel Food and Beverage, Inc. held 75.8% of its shares at 31 December 2023, leaving a public float of 24.1% [@gsmi_17a_2023]. Although the company is traded on the PSE, it is not one of the 30 companies of the PSE Index, which its parent represents; it belongs instead to the PSE MidCap and Industrial indices [@pse_index_review_2025]. With 286 million shares outstanding and revenue of PHP 62.5 billion in 2024 [@smfb_annual_2024], we observe that it is similar to Emperador in sales but far smaller in market value.
+
+### Company Comparison
+
+{{tbl:next}} sets the two companies side by side on relevant features for trading. Both are majority-owned by a larger listed group, so only a minority of their shares is freely traded, and Emperador is far larger, both by market value and in its presence in the main market index. Similarly, their revenue is very close in size but differs in source: about two-fifths of Emperador's comes from Scotch whiskey made in the United Kingdom, while Ginebra's comes mostly from gin and other spirits sold in the Philippines.
+
+Table: Emperador and Ginebra San Miguel compared
+
+| | Emperador (EMI) | Ginebra San Miguel (GSMI) |
+|:------------|:---------------------|:---------------------|
+| Controlling shareholder | Alliance Global Group, Inc., 65.6% [@emperador_share_info] | San Miguel Food and Beverage, Inc., 75.8%; parent San Miguel Corporation [@gsmi_17a_2023] |
+| Public float | 21%, @camus_emperador_2025 | 24.1% [@gsmi_17a_2023] |
+| Common shares outstanding | 15,736,471,238 [@emperador_annual_2024] | 286,327,841 [@gsmi_17a_2023] |
+| Market value at the end of the sample | PHP 252 billion | PHP 85 billion |
+| PSE index membership, 2025 | PSEi (since 14 February 2022) and Industrial index [@pse_index_2022; @pse_index_review_2025] | PSE MidCap and Industrial indices [@pse_index_review_2025] |
+| Other listings | Singapore Exchange, secondary listing since 14 July 2022 [@emperador_annual_2024] | None |
+| Revenue, 2024 | PHP 61.6 billion [@camus_emperador_2025]: brandy 59%, Scotch whiskey 41% [@emperador_sustainability_2024] | PHP 62.5 billion [@smfb_annual_2024] |
+| Main operations outside the Philippines | Scotch whiskey in the United Kingdom (Whyte & Mackay) and brandy in Spain (Bodegas Fundador) | 44.9% interest in joint ventures in Thailand [@gsmi_17a_2023] |
+
+### Industry and Company Events, 2016 to 2025
+
+Our period of interest covers a decade in which several events could have changed the risk of these shares. {{tbl:next}} lists the main ones we draw attention to.
+
+Table: Selected industry and company events within the sample period
+
+| Date | Event | Companies most concerned |
+|:-------|:------------------------------------|:-------|
+| 1 January 2020 | Republic Act No. 11467 raises the excise tax on distilled spirits to 22% of the net retail price plus PHP 42 per proof liter, with the specific tax rising each year to PHP 66 in 2024 and by 6% a year from 2025 [@ra_11467_2020] | Both |
+| March to June 2020 | COVID-19 lockdown: the PSE suspends trading on 17 and 18 March [@pse_reopens_2020], and many Metro Manila cities ban liquor sales, lifting the bans from mid-May as restrictions ease [@abscbn_liquor_2020] | Both |
+| From May 2021 | Ginebra begins paying special cash dividends alongside its regular ones (Section 2) [@gsmi_annual_2021; @morningstar_gsmi] | GSMI |
+| 14 February 2022 | Emperador rejoins the PSEi [@pse_index_2022] | EMI |
+| 14 July 2022 | Emperador's shares begin trading on the Singapore Exchange as a secondary listing [@emperador_annual_2024] | EMI |
+
+## Scope and Limitations
+
+Our report studies the daily returns of two shares over ten years. Returns are daily percent changes in the closing price, exclding regular cash dividends, to measure price risk and not total return. The models are estimated on 2016 to 2025, with the first 30 trading days of 2026 kept apart to check the volatility forecast, so results for other periods or for weekly and monthly returns may differ. The comparison only describes Emperador and Ginebra San Miguel. It is also statistical and not causal: the models describe patterns in past returns without explaining why prices moved, and we do not attribute differences between them to any cause the data or tests cannot show sufficiently. A volatility forecast only estimates how much returns are likely to vary, not which way prices will move, and it can be wrong, especially when conditions change. Ultimately, we underscore that nothing in this report is investment advice.

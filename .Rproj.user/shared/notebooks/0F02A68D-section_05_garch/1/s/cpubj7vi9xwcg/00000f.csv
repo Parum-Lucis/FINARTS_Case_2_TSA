@@ -1,0 +1,8 @@
+"0","tbl_placeholder("
+"0","  caption = ""ARCH-LM test"","
+"0","  columns = c(""Ticker"", ""Lags"", ""LM statistic"", ""df"", ""p-value"", ""Decision""),"
+"0","  stub    = tibble(ticker = c(""EMI"", ""GSMI""))"
+"0",")"
+"2","Error in tbl_placeholder(caption = ""ARCH-LM test"", columns = c(""Ticker"",  : 
+  could not find function ""tbl_placeholder""
+"

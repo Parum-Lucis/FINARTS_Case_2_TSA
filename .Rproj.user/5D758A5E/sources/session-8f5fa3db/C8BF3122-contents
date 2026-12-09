@@ -1,0 +1,469 @@
+# Section 3: Exploratory Data Analysis
+
+```{r section-3-colours}
+set_section_colours("eda")
+```
+
+In this section, we describe the two daily log-return series built in Section 2 and tests whether they are stationary. In addition, we also document their descriptive statistics to show the features our models must deal with: the size of typical and extreme moves, whether the mean return stays stable, how volatility changes over time, how closely the two companies move together, and whether volatility responds differently to falls and rises. Likewise, the stationarity tests further decide whether returns can be modeled without further differencing.
+
+## Descriptive Statistics
+
+```{r eda-descriptive}
+# sample moments; excess kurtosis is 0 for a normal distribution
+skew_of   <- function(x) { m <- x - mean(x); mean(m^3) / mean(m^2)^1.5 }
+exkurt_of <- function(x) { m <- x - mean(x); mean(m^4) / mean(m^2)^2 - 3 }
+
+desc <- returns |>
+  group_by(ticker) |>
+  summarise(
+    n        = n(),
+    mean     = mean(ret),
+    mean_t   = mean(ret) / (sd(ret) / sqrt(n())),       # t statistic for a zero mean
+    median   = median(ret),
+    sd       = sd(ret),
+    min      = min(ret),
+    max      = max(ret),
+    skew     = skew_of(ret),
+    exkurt   = exkurt_of(ret),
+    within2  = mean(abs(ret) <= 2) * 100,                 # share of days with a move of 2% or less
+    jb       = unname(jarque.bera.test(ret)$statistic),
+    jb_p     = jarque.bera.test(ret)$p.value,
+    .groups  = "drop"
+  )
+d <- function(ticker_name, column) desc[[column]][desc$ticker == ticker_name]
+
+# Annualising: daily standard deviation times the square root of the average number of PSE trading days per year
+sample_days <- trade_calendar[between(trade_calendar, sample_start, end_date)]
+ann_days    <- length(sample_days) / length(unique(year(sample_days)))
+desc <- mutate(desc, ann_vol = sd * sqrt(ann_days))
+
+# years in which Ginebra's returns vary more than Emperador's
+yearly_sd <- returns |>
+  group_by(year = year(date), ticker) |>
+  summarise(sd = sd(ret), .groups = "drop") |>
+  pivot_wider(names_from = ticker, values_from = sd)
+gsmi_riskier_years <- sum(yearly_sd$GSMI > yearly_sd$EMI)
+
+fmt_4 <- function(x) formatC(x, format = "f", digits = 4)
+desc_rows <- tibble(
+  statistic = c("Returns (n)", "Mean (%)", "t statistic of the mean", "Median (%)", "Standard deviation (%)",
+                "Annualised volatility (%)", "Minimum (%)", "Maximum (%)", "Skewness", "Excess kurtosis",
+                "Days with |return| of 2% or less", "Jarque-Bera statistic", "Jarque-Bera p-value"),
+  EMI  = NA_character_, GSMI = NA_character_
+)
+for (tk in c("EMI", "GSMI")) {
+  desc_rows[[tk]] <- c(fmt_n(d(tk, "n")), fmt_4(d(tk, "mean")), fmt_2(d(tk, "mean_t")), fmt_4(d(tk, "median")),
+                       fmt_4(d(tk, "sd")), sprintf("%.1f", d(tk, "ann_vol")), fmt_2(d(tk, "min")), fmt_2(d(tk, "max")), fmt_2(d(tk, "skew")),
+                       fmt_2(d(tk, "exkurt")), paste0(sprintf("%.1f", d(tk, "within2")), "%"),
+                       fmt_n(round(d(tk, "jb"))), fmt_p(d(tk, "jb_p")))
+}
+```
+
+{{tbl:next}} summarises the daily log returns of both companies for 2016 to 2025, in percent. Besides the usual measures of centrality, location, and spread, we also report the third and fourth moments and the Jarque-Bera test, whose null hypothesis is that the returns are normally distributed [@jarque_efficient_1980].
+
+```{r eda-descriptive-table}
+desc_rows |>
+  fit_kable(caption = "Descriptive statistics of daily log returns, 2016 to 2025 (percent)",
+            col.names = c("Statistic", "Emperador (EMI)", "Ginebra San Miguel (GSMI)"),
+            align = c("l", "r", "r"), full_width = TRUE)
+```
+
+Notably, the averages are small next to the daily movements. Emperador's mean return is `r fmt_4(d("EMI", "mean"))`% a day and Ginebra's `r fmt_4(d("GSMI", "mean"))`%, while the median of both is exactly zero, a result of the many days on which the close did not change. However, Ginebra's mean is statistically different from zero (t = `r fmt_2(d("GSMI", "mean_t"))`), in line with the rise of its price over the decade, while Emperador's is not (t = `r fmt_2(d("EMI", "mean_t"))`). This matters for the mean equations of later sections, where a constant term may be needed for Ginebra but not for Emperador.
+
+It is worth stressing that the two companies differ clearly in risk. Ginebra's daily standard deviation, `r fmt_2(d("GSMI", "sd"))`%, is about `r sprintf("%.1f", d("GSMI", "sd") / d("EMI", "sd"))` times Emperador's `r fmt_2(d("EMI", "sd"))`%. On an annual basis, scaling by the square root of the `r format(round(ann_days, 1))` PSE trading days in an average year, these are volatilities of about `r sprintf("%.0f", d("GSMI", "ann_vol"))`% for Ginebra and `r sprintf("%.0f", d("EMI", "ann_vol"))`% for Emperador. The annual figure assumes that returns are independent from day to day, so it is a convenient scale and not an exact measure. Part of this gap reflects Ginebra's thin trading in the early years, when some of its returns span several trading days (Section 2), but we posit the the gap is not just confined to those years: Ginebra's returns are generally more variable than Emperador's in `r gsmi_riskier_years` of the `r nrow(yearly_sd)` calendar years.
+
+Neither series is close to normal. Both are positively skewed (`r fmt_2(d("EMI", "skew"))` for Emperador and `r fmt_2(d("GSMI", "skew"))` for Ginebra), so their right tails are longer than their left. Their excess kurtosis, `r fmt_2(d("EMI", "exkurt"))` and `r fmt_2(d("GSMI", "exkurt"))`, is far above the value of zero for a normal distribution. The returns are concentrated near zero, with `r sprintf("%.1f", d("EMI", "within2"))`% of Emperador's and `r sprintf("%.1f", d("GSMI", "within2"))`% of Ginebra's days within 2% of no change, yet both stocks had daily moves of more than 15% in either direction. The Jarque-Bera test rejects normality for both companies (p `r fmt_p(d("EMI", "jb_p"))`). Heavy tails of this kind are a common feature of daily stock returns [@cont_empirical_2001], and they suggest that a model with normal errors will understate the chance of large moves.
+
+{{tbl:next}} states the tails in terms of risk. It compares how often returns fall more than three standard deviations from the mean with what a normal distribution implies, and it reports value at risk (VaR), the daily loss exceeded on 5% or 1% of days, measured in two ways: from the returns themselves (historical) and from a normal distribution with the same mean and standard deviation. Expected shortfall is the average loss on the worst 1% of days.
+
+```{r eda-tail}
+tail_stats <- returns |>
+  group_by(ticker) |>
+  summarise(
+    beyond3  = 100 * mean(abs(ret - mean(ret)) > 3 * sd(ret)),
+    var5_h   = -quantile(ret, 0.05, names = FALSE),
+    var5_n   = -(mean(ret) + qnorm(0.05) * sd(ret)),
+    var1_h   = -quantile(ret, 0.01, names = FALSE),
+    var1_n   = -(mean(ret) + qnorm(0.01) * sd(ret)),
+    es1_h    = -mean(ret[ret <= quantile(ret, 0.01)]),
+    .groups  = "drop"
+  )
+tl <- function(ticker_name, column) tail_stats[[column]][tail_stats$ticker == ticker_name]
+normal_beyond3 <- 100 * 2 * pnorm(-3)
+
+tail_rows <- tibble(
+  statistic = c(sprintf("Returns beyond 3 SD of the mean (%%; normal: %.2f%%)", normal_beyond3),
+                "5% VaR, historical (%)", "5% VaR, normal (%)", "1% VaR, historical (%)", "1% VaR, normal (%)",
+                "1% expected shortfall, historical (%)"),
+  EMI  = NA_character_, GSMI = NA_character_
+)
+for (tk in c("EMI", "GSMI")) {
+  tail_rows[[tk]] <- sprintf("%.2f", c(tl(tk, "beyond3"), tl(tk, "var5_h"), tl(tk, "var5_n"), tl(tk, "var1_h"),
+                                       tl(tk, "var1_n"), tl(tk, "es1_h")))
+}
+tail_rows |>
+  fit_kable(caption = "Tail risk of daily log returns, 2016 to 2025 (losses stated as positive percentages)",
+            col.names = c("Statistic", "Emperador (EMI)", "Ginebra San Miguel (GSMI)"),
+            align = c("l", "r", "r"), full_width = TRUE)
+
+# The text describes a normal distribution as overstating the 5% VaR and understating the 1% VaR; stop if that no longer holds.
+stopifnot("The tail-risk pattern no longer matches the text of Section 3" =
+            all(tail_stats$var5_n > tail_stats$var5_h) && all(tail_stats$var1_n < tail_stats$var1_h))
+```
+
+Returns more than three standard deviations from the mean occur on `r sprintf("%.1f", tl("EMI", "beyond3"))`% of Emperador's days and `r sprintf("%.1f", tl("GSMI", "beyond3"))`% of Ginebra's, about `r sprintf("%.0f", min(tail_stats$beyond3) / normal_beyond3)` to `r sprintf("%.0f", max(tail_stats$beyond3) / normal_beyond3)` times the `r sprintf("%.2f", normal_beyond3)`% that a normal distribution implies. In a similar vein, the VaR figures show the same shape from the risk manager's side. Because most days are quiet, a normal distribution overstates the 5% VaR: `r fmt_2(tl("EMI", "var5_n"))`% against an actual `r fmt_2(tl("EMI", "var5_h"))`% for Emperador. At the 1% level, it understates the loss: `r fmt_2(tl("EMI", "var1_n"))`% against `r fmt_2(tl("EMI", "var1_h"))`% for Emperador and `r fmt_2(tl("GSMI", "var1_n"))`% against `r fmt_2(tl("GSMI", "var1_h"))`% for Ginebra. On the worst 1% of days, the average loss is `r fmt_2(tl("EMI", "es1_h"))`% for Emperador and `r fmt_2(tl("GSMI", "es1_h"))`% for Ginebra. 
+
+{{fig:next2}} show the same features graphically. The histograms compare the distribution of returns with a normal curve that has the same mean and standard deviation, and the Q-Q plots compare the ordered returns with the values a normal distribution would give.
+
+```{r eda-distributions, fig.width=9, fig.height=4.5, fig.cap="Histograms of daily log returns, 2016 to 2025, with a normal curve of the same mean and standard deviation (horizontal axis limited to -10% to 10%)"}
+x_limit <- 10
+outside <- returns |> group_by(ticker) |> summarise(out = sum(abs(ret) > x_limit), .groups = "drop")
+x_grid  <- seq(-x_limit, x_limit, by = 0.05)
+
+normal_curves <- returns |>
+  group_by(series) |>
+  summarise(m = mean(ret), s = sd(ret), .groups = "drop") |>
+  mutate(curve = map2(m, s, \(m, s) tibble(x = x_grid, density = dnorm(x_grid, m, s)))) |>
+  select(series, curve) |>
+  unnest(curve)
+
+ggplot(filter(returns, abs(ret) <= x_limit), aes(ret)) +
+  geom_histogram(aes(y = after_stat(density), fill = series), binwidth = 0.25, boundary = 0.125,
+                 colour = "white", linewidth = 0.1) +
+  geom_line(data = normal_curves, aes(x, density, linetype = "Normal distribution, same mean and SD"),
+            colour = "grey15", linewidth = 0.6) +
+  facet_wrap(~ series, ncol = 2) +
+  scale_fill_manual(values = company_colours, guide = "none") +
+  scale_linetype_manual(values = "solid", name = NULL) +
+  labs(title = "Distribution of daily log returns",
+       subtitle = paste0(sample_range, "; returns beyond ±10% not shown (EMI: ", outside$out[outside$ticker == "EMI"],
+                         ", GSMI: ", outside$out[outside$ticker == "GSMI"], ")"),
+       x = "Daily log return (%)", y = "Density") +
+  theme_report
+```
+
+Both histograms have a much taller and narrower peak than the normal curve, with fewer moderate moves and more extreme ones than a normal distribution would produce. The bar at zero is especially tall due to the many unchanged closes. Ginebra's distribution is also wider, matching its larger standard deviation.
+
+```{r eda-qq, fig.width=9, fig.height=4.5, fig.cap="Normal Q-Q plots of daily log returns, 2016 to 2025 (returns standardised by each company's mean and standard deviation; the line marks a normal distribution)"}
+standardised <- returns |>
+  group_by(series, ticker) |>
+  mutate(z = (ret - mean(ret)) / sd(ret)) |>
+  ungroup()
+max_z <- function(ticker_name) max(standardised$z[standardised$ticker == ticker_name])
+
+ggplot(standardised, aes(sample = z, colour = series)) +
+  geom_abline(intercept = 0, slope = 1, colour = "grey40", linewidth = 0.4) +
+  stat_qq(size = 0.8, alpha = 0.6) +
+  facet_wrap(~ series, ncol = 2) +
+  scale_colour_manual(values = company_colours, name = NULL) +
+  labs(title = "Normal Q-Q plots of daily log returns",
+       subtitle = "Returns standardised by each company's mean and standard deviation",
+       x = "Normal quantile", y = "Standardised return") +
+  theme_report +
+  guides(colour = guide_legend(override.aes = list(size = 2.5, alpha = 1)))
+```
+
+With  the Q-Q plots, the points would lie on the line if the returns were normal. Instead, the graph shows that the both curves bend away from it at each end, most strongly in the upper tail. The largest standardized returns are `r fmt_2(max_z("EMI"))` for Emperador and `r fmt_2(max_z("GSMI"))` for Ginebra. In addition, the flat steps of points in the middle are the many identical returns, mostly zeros. Yet, neither of {{fig:prev2}} shows are sufficient in visualizing how large moves may cluster in time.
+
+## Mean over Time
+
+Later modeling via ARIMA and GARCH in Section 4 and 5 will treat the mean return of each company as constant. Thus, it is also appropriate that we first explore this descriptively. {{fig:next}} plots, for each trading day, the mean of the company's previous 30 daily log returns, in percent per day. We point out that The shaded band is the full-sample mean plus or minus two standard errors of a 30-day mean, $2\sigma/\sqrt{30}$, where $\sigma$ is the full-sample standard deviation of daily returns. It also shows how far a 30-day mean can be expected to stray from the sample mean by chance alone if returns were independent with constant variance. We stress the following figure only describes the data.
+
+```{r eda-rolling-mean, fig.width=9, fig.height=6, fig.cap="Rolling 30-trading-day mean of daily log returns, 2016 to 2025 (percent per day; shaded band: full-sample mean plus or minus 2 standard errors of a 30-day mean; dashed line: PSE trading suspension of 17 and 18 March 2020)"}
+window_days <- 30
+rolling_mean <- returns |>
+  group_by(ticker) |>
+  arrange(date, .by_group = TRUE) |>
+  mutate(avg       = zoo::rollapplyr(ret, window_days, mean, fill = NA),
+         centre    = mean(ret),
+         half_band = 2 * sd(ret) / sqrt(window_days)) |>
+  ungroup() |>
+  filter(!is.na(avg))
+
+ggplot(rolling_mean, aes(date, avg, colour = series)) +
+  geom_ribbon(aes(ymin = centre - half_band, ymax = centre + half_band), fill = "grey60", alpha = 0.25, colour = NA) +
+  geom_hline(aes(yintercept = centre), colour = "grey35", linewidth = 0.3) +
+  add_covid_marker() +
+  geom_line(linewidth = 0.45) +
+  facet_wrap(~ series, ncol = 1) +
+  scale_colour_manual(values = company_colours, name = NULL) +
+  scale_x_date(breaks = year_breaks, date_labels = "%Y", expand = expansion(mult = 0.01)) +
+  labs(title = "Rolling 30-trading-day mean return",
+       subtitle = "Mean of the previous 30 daily log returns; band: sample mean plus or minus 2 standard errors",
+       x = "Date", y = "Mean daily log return (%)") +
+  theme_report +
+  guides(colour = guide_legend(override.aes = list(linewidth = 1.2)))
+```
+
+```{r eda-rolling-mean-facts}
+longest_run <- function(flag) { r <- rle(flag); if (any(r$values)) max(r$lengths[r$values]) else 0L }
+rm_summary <- rolling_mean |>
+  group_by(ticker) |>
+  summarise(low = min(avg), low_date = date[which.min(avg)], high = max(avg), high_date = date[which.max(avg)],
+            band = first(half_band), centre = first(centre),
+            outside = 100 * mean(abs(avg - centre) > half_band),
+            run = longest_run(abs(avg - centre) > half_band), .groups = "drop")
+rm_ <- function(ticker_name, column) rm_summary[[column]][rm_summary$ticker == ticker_name]
+
+# The text says the mean strays outside the band on roughly 5% of days, in short stretches; stop if that no longer holds.
+stopifnot("The rolling mean no longer behaves as the text of Section 3 describes" =
+            all(between(rm_summary$outside, 3, 12)) && all(rm_summary$run <= 45))
+```
+
+Over the whole period, we note that the 30-day mean stays close to the sample mean. As supported by our measurements, Emperador's ranged from `r sprintf("%.2f", rm_("EMI", "low"))`% (`r fmt_long(rm_("EMI", "low_date"))`) to `r sprintf("%.2f", rm_("EMI", "high"))`% (`r fmt_long(rm_("EMI", "high_date"))`) a day around a sample mean of `r sprintf("%.2f", rm_("EMI", "centre"))`%, and Ginebra's from `r sprintf("%.2f", rm_("GSMI", "low"))`% (`r fmt_long(rm_("GSMI", "low_date"))`) to `r sprintf("%.2f", rm_("GSMI", "high"))`% (`r fmt_long(rm_("GSMI", "high_date"))`) around `r sprintf("%.2f", rm_("GSMI", "centre"))`%. Of note, The bands are `r sprintf("%.2f", rm_("EMI", "band"))` and `r sprintf("%.2f", rm_("GSMI", "band"))` percentage points wide on each side, and the 30-day mean lay outside them on `r sprintf("%.1f", rm_("EMI", "outside"))`% of days for Emperador and `r sprintf("%.1f", rm_("GSMI", "outside"))`% for Ginebra, a little above the 5% that chance alone would give, with the longest unbroken stretch outside the band lasting `r rm_("EMI", "run")` and `r rm_("GSMI", "run")` trading days. A key point is that the excursions therefore last weeks and not months, and neither series drifts for long in either direction. Together with the stationarity tests later on, this finding supports a constant mean in the models of the next sections, with Ginebra's at the higher level as described in the descriptive statistics.
+
+We emphasize that this is a rough check as the evaluation windows overlap, so neighboring points are not independent and the line is smooth by construction. The band also assumes a constant variance, which the next subsection may disprove, so some excess over 5% is to be expected when volatility is high. For the same reason, the plot also says nothing about whether returns can be forecast from past returns, which Section 4 later examines with the autocorrelation function.
+
+## Volatility over Time
+
+We also forecast volatility over the next 30 trading days, so the natural way to look at its history should also be the same measure computed in the past. {{fig:next}} plots, for each trading day, the standard deviation of the company's previous 30 daily returns, annualized in the same way as above. It is only a backward-looking description, visualizing how far volatility has moved and how long calm and turbulent periods have lasted.
+
+```{r eda-rolling, fig.width=9, fig.height=6, fig.cap="Rolling 30-trading-day volatility of daily log returns, 2016 to 2025 (annualised, percent; dashed line: PSE trading suspension of 17 and 18 March 2020)"}
+rolling_vol <- returns |>
+  group_by(ticker) |>
+  arrange(date, .by_group = TRUE) |>
+  mutate(vol = zoo::rollapplyr(ret, window_days, sd, fill = NA) * sqrt(ann_days)) |>
+  ungroup() |>
+  filter(!is.na(vol))
+
+ggplot(rolling_vol, aes(date, vol, colour = series)) +
+  add_covid_marker() +
+  geom_line(linewidth = 0.45) +
+  facet_wrap(~ series, ncol = 1) +
+  scale_colour_manual(values = company_colours, name = NULL) +
+  scale_x_date(breaks = year_breaks, date_labels = "%Y", expand = expansion(mult = 0.01)) +
+  labs(title = "Rolling 30-trading-day volatility",
+       subtitle = "Standard deviation of the previous 30 daily log returns, annualised",
+       x = "Date", y = "Annualised volatility (%)") +
+  theme_report +
+  guides(colour = guide_legend(override.aes = list(linewidth = 1.2)))
+```
+
+```{r eda-rolling-table}
+vol_summary <- rolling_vol |>
+  group_by(ticker) |>
+  summarise(low = min(vol), q1 = quantile(vol, 0.25, names = FALSE), med = median(vol),
+            q3 = quantile(vol, 0.75, names = FALSE), high = max(vol), high_date = date[which.max(vol)],
+            latest = last(vol), latest_date = last(date), latest_pct = 100 * mean(vol <= last(vol)), .groups = "drop")
+vs <- function(ticker_name, column) vol_summary[[column]][vol_summary$ticker == ticker_name]
+
+vol_summary |>
+  transmute(ticker, low = sprintf("%.1f", low), q1 = sprintf("%.1f", q1), med = sprintf("%.1f", med),
+            q3 = sprintf("%.1f", q3), high = paste0(sprintf("%.1f", high), " (", fmt_date(high_date), ")"),
+            latest = sprintf("%.1f", latest), latest_pct = sprintf("%.0f", latest_pct)) |>
+  fit_kable(caption = "Rolling 30-trading-day volatility, 2016 to 2025 (annualised, percent)",
+            col.names = c("Ticker", "Lowest", "25th percentile", "Median", "75th percentile", "Highest (date)",
+                          "Latest (29 Dec 2025)", "Percentile of latest"),
+            align = c("l", "r", "r", "r", "r", "r", "r", "r"), full_width = TRUE)
+
+yearly_vol <- rolling_vol |>
+  group_by(year = year(date), ticker) |>
+  summarise(med = median(vol), .groups = "drop") |>
+  pivot_wider(names_from = ticker, values_from = med)
+last_year <- max(yearly_vol$year)
+
+# The text says Ginebra was more volatile in most years but not in the last, and that Ginebra ends near its median.
+stopifnot("The yearly volatility ranking no longer matches the text of Section 3" =
+            sum(yearly_vol$GSMI > yearly_vol$EMI) > nrow(yearly_vol) / 2 &&
+            yearly_vol$EMI[yearly_vol$year == last_year] > yearly_vol$GSMI[yearly_vol$year == last_year],
+          "Ginebra's latest 30-day volatility is no longer close to its median" =
+            between(vs("GSMI", "latest_pct"), 35, 65))
+```
+
+For both companies, volatility is far from constant. Emperador's 30-day volatility ranged from `r sprintf("%.1f", vs("EMI", "low"))`% to `r sprintf("%.1f", vs("EMI", "high"))`%, its peak on `r fmt_long(vs("EMI", "high_date"))` in the weeks after the March 2020 suspension, and half of the time it lay between `r sprintf("%.1f", vs("EMI", "q1"))`% and `r sprintf("%.1f", vs("EMI", "q3"))`%. In contrast, Ginebra's was higher and wider, from `r sprintf("%.1f", vs("GSMI", "low"))`% to `r sprintf("%.1f", vs("GSMI", "high"))`%, with its peak on `r fmt_long(vs("GSMI", "high_date"))` after the jumps of November 2017, and an interquartile range of `r sprintf("%.1f", vs("GSMI", "q1"))`% to `r sprintf("%.1f", vs("GSMI", "q3"))`%. Notably. high and low values come in long stretches, not as isolated days, which is ideal since this is the volatility clustering that GARCH models are designed to capture. The ranking of the two companies also changes over time: by median 30-day volatility, Ginebra was the more volatile share in most years, but in `r last_year` Emperador was (`r sprintf("%.1f", yearly_vol$EMI[yearly_vol$year == last_year])`% against `r sprintf("%.1f", yearly_vol$GSMI[yearly_vol$year == last_year])`%).
+
+Of further note, the end of the sample Emperador's 30-day volatility was `r sprintf("%.1f", vs("EMI", "latest"))`%, at the `r sprintf("%.0f", vs("EMI", "latest_pct"))`th percentile of its history, and Ginebra's was `r sprintf("%.1f", vs("GSMI", "latest"))`%, at the `r sprintf("%.0f", vs("GSMI", "latest_pct"))`th percentile. Considering a GARCH forecast starts from current conditions and moves towards the model's long-run level as the horizon lengthens, the forecast for Emperador, starting `r if (vs("EMI", "latest") < vs("EMI", "med")) "below" else "above"` its typical level, can therefore be expected to `r if (vs("EMI", "latest") < vs("EMI", "med")) "rise" else "fall"` over the 30 days, while Ginebra starts close to its median. Additionally, the quartiles in {{tbl:prev}} give a benchmark for judging whether the later forecasts in Section 5 are high or low by the standards of our period of interest.
+
+## Co-movement of the Two Companies
+
+Since Emperador and Ginebra sell to the same market, shocks to demand, costs, or taxes on spirit could affect both. Empirically, {{tbl:next}} measures how closely their returns move together on the days when both traded and each return covers one trading day. We report the correlation of returns, a rank correlation that is less affected by extreme days, the correlation of absolute returns (whether large moves of either sign come on the same days), and the number of days on which both had one of their own 5% largest moves.
+
+```{r eda-comovement}
+paired <- returns |>
+  filter(span == 1) |>
+  select(ticker, date, ret) |>
+  pivot_wider(names_from = ticker, values_from = ret) |>
+  drop_na()
+top5 <- function(x) abs(x) >= quantile(abs(x), 0.95)
+period_cor <- function(from, to) { p <- filter(paired, between(year(date), from, to)); cor(p$EMI, p$GSMI) }
+vol_pairs  <- rolling_vol |> select(ticker, date, vol) |> pivot_wider(names_from = ticker, values_from = vol) |> drop_na()
+
+co <- tibble(
+  cor_ret   = cor(paired$EMI, paired$GSMI),
+  cor_rank  = cor(paired$EMI, paired$GSMI, method = "spearman"),
+  cor_abs   = cor(abs(paired$EMI), abs(paired$GSMI)),
+  cor_early = period_cor(2016, 2020),
+  cor_late  = period_cor(2021, 2025),
+  joint     = sum(top5(paired$EMI) & top5(paired$GSMI)),
+  expected  = nrow(paired) * 0.05 * 0.05,
+  cor_vol   = cor(vol_pairs$EMI, vol_pairs$GSMI)
+)
+
+tibble(
+  measure = c("Days with a one-day return for both", "Correlation of returns", "Rank (Spearman) correlation of returns",
+              "Correlation of returns, 2016-2020", "Correlation of returns, 2021-2025",
+              "Correlation of absolute returns", "Days with a top-5% move for both (expected if unrelated)",
+              "Correlation of 30-day volatilities"),
+  value = c(fmt_n(nrow(paired)), sprintf("%.3f", co$cor_ret), sprintf("%.3f", co$cor_rank),
+            sprintf("%.3f", co$cor_early), sprintf("%.3f", co$cor_late), sprintf("%.3f", co$cor_abs),
+            paste0(co$joint, " (", sprintf("%.1f", co$expected), ")"), sprintf("%.3f", co$cor_vol))
+) |>
+  fit_kable(caption = "Co-movement of Emperador and Ginebra San Miguel daily returns, 2016 to 2025",
+            col.names = c("Measure", "Value"), align = c("l", "r"), full_width = TRUE)
+
+# The text describes the co-movement as weak; stop if that no longer holds.
+stopifnot("The co-movement of the two companies is no longer weak" =
+            all(abs(c(co$cor_ret, co$cor_rank, co$cor_abs, co$cor_early, co$cor_late, co$cor_vol)) < 0.2))
+```
+
+Our results suggest that the two shares barely move together. Over `r fmt_n(nrow(paired))` common trading days the correlation of their returns is `r sprintf("%.3f", co$cor_ret)`, and it stays low in both halves of the sample (`r sprintf("%.3f", co$cor_early)` in 2016 to 2020 and `r sprintf("%.3f", co$cor_late)` in 2021 to 2025). Large moves also rarely coincide: the correlation of absolute returns is `r sprintf("%.3f", co$cor_abs)`, and both had a top-5% move on `r co$joint` days, close to the `r sprintf("%.0f", co$expected)` expected if the two were unrelated. Even their 30-day volatilities are only weakly related (`r sprintf("%.3f", co$cor_vol)`). Over the period of interest, day-to-day price changes in the two spirits producers have therefore been likely driven mostly by company-specific news and trading, not by shared industry shocks. Similarities in the two companies' model results are also likely to come from the two series reacting to the same daily events, and differences between them may better be read as differences between the companies, without assuming a common industry cause we cannot conclude of.
+
+## Volatility after Large Falls and Rises
+
+In many equity markets, falls in price are well-documented to be followed by higher volatility than rises of the same size, which asymmetric GARCH models such as the GJR [@glosten_relation_1993] and exponential [@nelson_conditional_1991] specifications are built to capture [@cont_empirical_2001]. As a visual preview before later testing, {{tbl:next}} compares the average absolute return over the 10 trading days after each company's largest falls (its worst 5% of days) with the average after its largest rises (its best 5%) and with the average over all days.
+
+```{r eda-asymmetry}
+horizon <- 10
+asym <- returns |>
+  group_by(ticker) |>
+  arrange(date, .by_group = TRUE) |>
+  mutate(next_abs = zoo::rollapply(lead(abs(ret)), horizon, mean, align = "left", fill = NA),
+         group = case_when(ret <= quantile(ret, 0.05) ~ "fall", ret >= quantile(ret, 0.95) ~ "rise", TRUE ~ "other")) |>
+  summarise(n_fall = sum(group == "fall"), after_fall = mean(next_abs[group == "fall"], na.rm = TRUE),
+            after_rise = mean(next_abs[group == "rise"], na.rm = TRUE), after_all = mean(next_abs, na.rm = TRUE),
+            lead_cor = cor(head(ret, -1), tail(ret, -1)^2), .groups = "drop") |>
+  mutate(ratio = after_fall / after_rise)
+as_ <- function(ticker_name, column) asym[[column]][asym$ticker == ticker_name]
+
+asym |>
+  transmute(ticker, n_fall, after_fall = sprintf("%.2f", after_fall), after_rise = sprintf("%.2f", after_rise),
+            after_all = sprintf("%.2f", after_all), ratio = sprintf("%.2f", ratio), lead_cor = sprintf("%.3f", lead_cor)) |>
+  fit_kable(caption = "Average absolute daily return over the 10 trading days after large falls and rises, 2016 to 2025 (percent)",
+            col.names = c("Ticker", "Large falls (days)", "After large falls", "After large rises", "After any day",
+                          "Ratio, falls to rises", "Correlation of today's return with tomorrow's squared return"),
+            align = c("l", "r", "r", "r", "r", "r", "r"), full_width = TRUE, header_width = 16)
+
+# The text describes falls and rises as followed by similar volatility; stop if that no longer holds.
+stopifnot("Volatility after falls and rises is no longer similar" = all(asym$ratio > 0.8 & asym$ratio < 1.25))
+```
+
+Large moves of either sign are well-documented to be followed by a period of higher volatility. After its largest falls, we document Emperador's average absolute return over the next 10 days is `r sprintf("%.2f", as_("EMI", "after_fall"))`%, about `r sprintf("%.1f", as_("EMI", "after_fall") / as_("EMI", "after_all"))` times its overall average of `r sprintf("%.2f", as_("EMI", "after_all"))`%, and Ginebra's is `r sprintf("%.2f", as_("GSMI", "after_fall"))`% against `r sprintf("%.2f", as_("GSMI", "after_all"))`%. As measured, this is further evidence of volatility clustering. However, our preview  notably shows little sign of asymmetry. For Emperador, volatility after falls is only `r sprintf("%.0f", 100 * (as_("EMI", "ratio") - 1))`% higher than after rises, and for Ginebra the two are almost equal (ratio `r sprintf("%.2f", as_("GSMI", "ratio"))`). Similarly, the correlation between a day's return and the next day's squared return is also close to zero for both (`r sprintf("%.3f", as_("EMI", "lead_cor"))` and `r sprintf("%.3f", as_("GSMI", "lead_cor"))`). Once again, we stress that the windows after different large moves overlap, so these figures are descriptive and not a test. They only suggest that the asymmetric models required later in Section 5 may find only a small asymmetry term for these two shares.
+
+## Stationarity Tests
+
+```{r eda-stationarity}
+# Log prices are tested with a constant and a linear trend (the prices drift upward), returns with a constant only.
+# ADF: lags chosen by AIC up to Schwert's maximum, 12 * (n / 100)^(1/4); p-values from MacKinnon's approximations.
+# KPSS: Bartlett window with the short lag, 4 * (n / 100)^(1/4); p-values interpolated from the KPSS table (bounded at 0.01 and 0.10).
+adf_max_lag <- function(x) trunc(12 * (length(x) / 100)^0.25)
+
+adf_row <- function(x, det) {
+  fit  <- ur.df(x, type = if (det == "trend") "trend" else "drift", lags = adf_max_lag(x), selectlags = "AIC")
+  stat <- unname(fit@teststat[1])
+  tibble(test = "ADF",
+         max_lag = adf_max_lag(x),
+         lags = sum(grepl("z.diff.lag", rownames(coef(fit@testreg)))),
+         statistic = stat,
+         cv5 = unname(fit@cval[1, "5pct"]),
+         p = punitroot(stat, N = length(x), trend = if (det == "trend") "ct" else "c", statistic = "t"))
+}
+kpss_row <- function(x, det) {
+  res <- suppressWarnings(kpss.test(x, null = if (det == "trend") "Trend" else "Level", lshort = TRUE))
+  tibble(test = "KPSS",
+         max_lag = NA_real_,
+         lags = unname(res$parameter),
+         statistic = unname(res$statistic),
+         cv5 = if (det == "trend") 0.146 else 0.463,       # 5% critical values (Kwiatkowski et al., 1992)
+         p = res$p.value)
+}
+# Phillips-Perron: like ADF, H0 is a unit root, but short-run dependence and changing variance are handled by a
+# Newey-West correction (Bartlett window, short lag) instead of lagged changes; p-values from MacKinnon's approximations.
+pp_row <- function(x, det) {
+  fit  <- ur.pp(x, type = "Z-tau", model = if (det == "trend") "trend" else "constant", lags = "short")
+  stat <- unname(fit@teststat)
+  tibble(test = "PP",
+         max_lag = NA_real_,
+         lags = fit@lag,
+         statistic = stat,
+         cv5 = unname(fit@cval[1, "5pct"]),
+         p = punitroot(stat, N = length(x), trend = if (det == "trend") "ct" else "c", statistic = "t"))
+}
+
+series_list <- bind_rows(
+  prices_sample |> transmute(ticker, series_type = "Log price", det = "trend", value = log(close)),
+  returns       |> transmute(ticker, series_type = "Log return", det = "drift", value = ret)
+)
+
+stationarity <- series_list |>
+  group_by(ticker, series_type, det) |>
+  summarise(res = list(bind_rows(adf_row(value, first(det)), pp_row(value, first(det)), kpss_row(value, first(det)))),
+            .groups = "drop") |>
+  unnest(res) |>
+  mutate(
+    # ADF and PP reject a unit root, KPSS rejects stationarity; all at the 5% level
+    unit_root_null = test %in% c("ADF", "PP"),
+    reject     = if_else(unit_root_null, statistic < cv5, statistic > cv5),
+    decision   = if_else(reject, "Reject", "Do not reject"),
+    stationary = if_else(unit_root_null, reject, !reject),
+    indicates  = if_else(stationary, "Stationary", "Unit root")
+  )
+
+st <- function(ticker_name, type, test_name, column)
+  stationarity[[column]][stationarity$ticker == ticker_name & stationarity$series_type == type & stationarity$test == test_name]
+
+# ADF on returns with no lags and with the maximum, to show that the result does not depend on the lag choice
+adf_return_range <- returns |>
+  group_by(ticker) |>
+  summarise(no_lags  = ur.df(ret, type = "drift", lags = 0)@teststat[1],
+            max_lags = ur.df(ret, type = "drift", lags = adf_max_lag(ret))@teststat[1], .groups = "drop")
+
+# p-value text: KPSS p-values are bounded by its table
+fmt_pv <- function(test, p) case_when(test == "KPSS" & p <= 0.01 ~ "< 0.01",
+                                      test == "KPSS" & p >= 0.10 ~ "> 0.10",
+                                      p <= 0.0001 ~ "< 0.0001",
+                                      TRUE ~ sprintf("%.4f", p))
+
+# The text below assumes that all three tests agree for every series: log prices non-stationary, returns stationary.
+stopifnot("The ADF, PP and KPSS results no longer match the interpretation in Section 3" =
+            all(stationarity$stationary == (stationarity$series_type == "Log return")),
+          "The ADF result on returns depends on the lag choice" =
+            all(c(adf_return_range$no_lags, adf_return_range$max_lags) < st("EMI", "Log return", "ADF", "cv5")))
+```
+
+We use two complementary tests for stationarity, because they start from opposite null hypotheses. For the first, the Augmented Dickey-Fuller (ADF) test [@dickey_distribution_1979; @said_testing_1984] has the null hypothesis that the series has a unit root, meaning that it is non-stationary and that shocks to it are permanent. Its alternative hypothesis is that the series is stationary. Specifically, the test regresses the daily change in the series on its previous level, with lagged changes added to absorb short-run autocorrelation, and a significantly negative coefficient on the level rejects the unit root.
+
+From another perspective, the KPSS test [@kwiatkowski_testing_1992] alternatively reverses the roles: its null hypothesis is that the series is stationary, around a constant or around a linear trend, and its alternative hypothesis is a unit root. It is widely recognized that agreement between the two statioanrity tests gives stronger evidence than either alone. We highlight that stationarity is supported when the ADF test rejects and the KPSS test does not, and a unit root when the opposite happens. 
+
+Beyond these two, a third test, the Phillips-Perron (PP) test [@phillips_testing_1988], has the same null hypothesis as the ADF test. However, it differs methodologically since it also handles short-run dependence and changing variance with a correction to the test statistic instead of using lagged changes. This approach then does not assume that the errors have constant variance and that makes it a useful check here, because we have established that the returns are heavy-tailed and their volatility varies over time.
+
+We apply each test to the two time series for each company. The log price is tested first with a constant then with a linear trend, because both prices drift upward over our period of interest as shown visually in Section 2. Our first test with the log return is only with a constant, so that it moves around a fixed level without a trend. In the ADF test, the number of lagged changes is chosen by the Akaike information criterion (AIC), up to a maximum of `r paste(unique(na.omit(stationarity$max_lag)), collapse = " or ")` lags [@schwert_tests_1989], and the p-values come from the response-surface approximations of @mackinnon_numerical_1996. The PP and KPSS tests use a Bartlett window with `r paste(unique(stationarity$lags[stationarity$test != "ADF"]), collapse = " or ")` lags, and their PP p-values also come from the same approximations as the ADF test. Moreover, KPSS p-values are interpolated from the published table, which covers only 0.01 to 0.10, so values outside that range are shown as bounds. For all tests, we set that all decisions are made at the 5% level.
+
+```{r eda-stationarity-table}
+stationarity |>
+  arrange(ticker, series_type, factor(test, levels = c("ADF", "PP", "KPSS"))) |>
+  transmute(
+    ticker,
+    series = series_type,
+    terms  = if_else(det == "trend", "Constant + trend", "Constant"),
+    test   = paste0(test, if_else(unit_root_null, " (H0: unit root)", " (H0: stationary)")),
+    lags,
+    statistic = sprintf("%.3f", statistic),
+    cv5       = sprintf("%.3f", cv5),
+    p         = fmt_pv(sub(" .*", "", test), p),
+    decision,
+    indicates
+  ) |>
+  fit_kable(caption = "ADF, Phillips-Perron and KPSS tests on daily log prices and log returns, 2016 to 2025 (decisions at the 5% level)",
+            col.names = c("Ticker", "Series", "Deterministic terms", "Test", "Lags", "Statistic",
+                          "5% critical value", "p-value", "Decision on H0", "Indicates"),
+            align = c("l", "l", "l", "l", "r", "r", "r", "r", "l", "l"), rule_after = 6, full_width = TRUE)
+```
+
+For the log prices, we verify in {{tbl:prev}} that all three tests point the same way. Empirically, the ADF test does not reject a unit root for Emperador (statistic `r sprintf("%.3f", st("EMI", "Log price", "ADF", "statistic"))`, p = `r sprintf("%.3f", st("EMI", "Log price", "ADF", "p"))`) nor for Ginebra (statistic `r sprintf("%.3f", st("GSMI", "Log price", "ADF", "statistic"))`, p = `r sprintf("%.3f", st("GSMI", "Log price", "ADF", "p"))`), even though we allow a trend, and neither does the PP test (p = `r sprintf("%.3f", st("EMI", "Log price", "PP", "p"))` and `r sprintf("%.3f", st("GSMI", "Log price", "PP", "p"))`). The KPSS test also rejects trend stationarity for both (statistics `r sprintf("%.3f", st("EMI", "Log price", "KPSS", "statistic"))` and `r sprintf("%.3f", st("GSMI", "Log price", "KPSS", "statistic"))`, against a 5% critical value of 0.146). We establish therefore that the price levels therefore behave as non-stationary series: their mean and variance depend on the period examined, and a shock to the price does not show to fade away.
+
+In contrast, the log returns give the opposite result. The ADF statistics, `r sprintf("%.2f", st("EMI", "Log return", "ADF", "statistic"))` for Emperador and `r sprintf("%.2f", st("GSMI", "Log return", "ADF", "statistic"))` for Ginebra, lie far below the 5% critical value of `r sprintf("%.2f", st("EMI", "Log return", "ADF", "cv5"))`, so the unit root is rejected decisively (p < 0.0001), and the PP statistics (`r sprintf("%.2f", st("EMI", "Log return", "PP", "statistic"))` and `r sprintf("%.2f", st("GSMI", "Log return", "PP", "statistic"))`) agree. The KPSS statistics, `r sprintf("%.3f", st("EMI", "Log return", "KPSS", "statistic"))` and `r sprintf("%.3f", st("GSMI", "Log return", "KPSS", "statistic"))`, are well below their 5% critical value of 0.463, so stationarity around a constant is not rejected (p > 0.10). It bears noting that the three tests agree for both companies: the returns are indeed stationary. More importantly, this does not depend on the lag choice. With no lagged changes, the ADF statistic on returns is `r sprintf("%.2f", adf_return_range$no_lags[adf_return_range$ticker == "EMI"])` for Emperador and `r sprintf("%.2f", adf_return_range$no_lags[adf_return_range$ticker == "GSMI"])` for Ginebra, and with the maximum number it is `r sprintf("%.2f", adf_return_range$max_lags[adf_return_range$ticker == "EMI"])` and `r sprintf("%.2f", adf_return_range$max_lags[adf_return_range$ticker == "GSMI"])`, all far beyond the critical value.
+
+However, the ADF and KPSS tests only derived for errors with constant variance, even if the returns have heavy tails and, the prior established historical long periods of high and low volatility. Changing variance of this kind can thus affect the precision of those tests. While the PP test is built to allow for it and reaches the same conclusion, and with `r fmt_n(d("GSMI", "n"))` and `r fmt_n(d("EMI", "n"))` observations and statistics far from their critical values, we stress that our observation does not depend on that assumption. In addition, reiterating that Ginebra's returns after trading gaps span more than one day, we treat these instances as consecutive observations, which slightly blurs its short-run dynamics, but this doesn't affect the main result of the tests regardless.
+
+Consequentially, modelling with the log return and not the log price, an ARIMA(p, 1, q) model of the log price and an ARMA(p, q) model of the return are the same model. Likewise, since the returns are already stationary, they need no further differencing. Our ARIMA models in Section 4 are hence specified on returns with d = 0, and differencing the returns again may only introduce artificial negative autocorrelation. The GARCH models in Section 5 thus describe the conditional variance of a stationary return series, so the returns are the ideal input there as well.
+

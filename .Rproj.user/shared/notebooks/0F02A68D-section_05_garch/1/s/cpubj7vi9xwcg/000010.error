@@ -1,0 +1,1 @@
+{"frames":[],"message":"Error in tbl_placeholder(caption = \"ARCH-LM test\", columns = c(\"Ticker\",  : \n  could not find function \"tbl_placeholder\"\n"}
