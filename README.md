@@ -17,19 +17,34 @@ This report examines how the returns of Emperador Inc. (EMI) and Ginebra San Mig
 
 ## Deliverables
 
-> **The PDF is the canonical submission.** The Word files are conversions provided to comply with the submission requirements, and they may have formatting issues, such as shifted page breaks, resized tables or misplaced figures. Where a Word file differs from the PDF, follow the PDF.
+> **The PDF is the canonical submission.** The HTML and Word versions are provided to meet the submission requirements. They are formatted to match the PDF as closely as each format allows, but they are not exact copies. Where either one differs from the PDF, follow the PDF.
 
 | File | What it is |
 |---|---|
-| [`Case_Study_Report_final.pdf`](Case_Study_Report_final.pdf) | **The report (canonical)** |
-| [`Case_Study_Report_final.html`](Case_Study_Report_final.html) | The report as a web page. Download it and open it in a browser. |
-| [`Case_Study_Report_word_converted.docx`](Case_Study_Report_word_converted.docx) | Word version, converted from the PDF |
-| [`Case_Study_Report_ilovepdf_conversion.docx`](Case_Study_Report_ilovepdf_conversion.docx) | Word version, converted from the PDF with iLovePDF |
-| [`Case_Study_Report_knitted.docx`](Case_Study_Report_knitted.docx) | Word version, built directly from the R Markdown source |
+| [`Case_Study_Report.pdf`](Case_Study_Report.pdf) | **The report (canonical)** |
+| [`Case_Study_Report.html`](Case_Study_Report.html) | Web version, formatted to match the PDF. Download it and open it in a browser. |
+| [`Case_Study_Report.docx`](Case_Study_Report.docx) | Word version, formatted to match the PDF |
 | [`report/`](report) | R Markdown source |
 | [`data/`](data) | Raw price data and processed returns, described under [Data](#data) |
 
 The `output/` folder holds the copies written each time the report is knitted.
+
+### How the HTML and Word versions follow the PDF
+
+All three are built from the same R Markdown source, so their text, tables and figures come from the same code. The formatting is matched like this:
+
+| | PDF (canonical) | HTML | Word |
+|---|---|---|---|
+| Typeface | Latin Modern | Latin Modern, built into the file | Century Schoolbook, a close match that comes with Microsoft Office |
+| Body text | 10 pt, justified | Justified, sized for the screen | 10 pt, justified |
+| Cover | Own page | Centered at the top of the web page | Own page |
+| Tables | Ruled top, bottom and under the header | Same rules | Same rules |
+| Set up in | `cover.tex` | `report-style.css`, `fonts/` | `word-reference.docx` |
+
+What still differs:
+
+- **HTML** is one continuous web page, so it has no page numbers.
+- **Word** breaks pages in different places, numbers them differently and puts the widest tables on landscape pages. On a computer without Century Schoolbook, it uses a substitute typeface.
 
 ## Data
 
@@ -106,13 +121,15 @@ Supporting files in `report/`:
 | `estimation_tools.R` | Runs the slow model estimates in parallel and caches them |
 | `Case-2-Bibliography.bib`, `apa.csl` | References and APA citation style |
 | `cover.tex` | PDF cover page |
-| `word-reference.docx` | Styles for the knitted Word file |
+| `report-style.css`, `fonts/` | Format the HTML file to match the PDF |
+| `word-reference.docx` | Formats the Word file to match the PDF |
 | `report-layout.lua`, `report-xref.lua` | Layout of the HTML and Word files, and table and figure numbering |
 
 ## How to rebuild the report
 
 1. Open `FINARTS_Case_2_TSA.Rproj` in RStudio.
 2. Open `report/Case_Study_Report.Rmd`.
-3. Click **Knit**. The PDF, HTML and Word files are written to `output/`.
+3. Click **Knit**. The PDF, HTML and Word files are written to `output/`, with the formatting described above.
+4. To update the copies at the top of the repository, copy the new files from `output/` over them.
 
 The PDF needs a LaTeX installation, such as TinyTeX. Missing R packages are installed automatically. The first knit takes a few minutes while the models are estimated; later knits reuse the cached results. Close any open copy of the output files before knitting.
