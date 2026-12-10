@@ -3,4 +3,4 @@
 *.rmd linguist-language=R
 
 # The rendered HTML reports are build output, so they don't count as the repository's language
-*.html linguist-generated=true
+*.html linguist-generated=true linguist-detectable=false
