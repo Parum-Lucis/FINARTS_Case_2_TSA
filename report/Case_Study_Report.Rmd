@@ -26,6 +26,7 @@ output:
     toc_depth: 4
     # equations as MathML, drawn by the browser itself, so they also show when the file is opened offline
     math_method: mathml
+    css: report-style.css
     pandoc_args: ["--strip-comments", "--lua-filter=report-layout.lua", "--lua-filter=report-xref.lua"]
   word_document:
     toc: true
