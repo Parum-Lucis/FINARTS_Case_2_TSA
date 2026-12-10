@@ -17,6 +17,16 @@ function Meta(meta)
     date:extend(pandoc.Inlines(meta.date))
     meta.date = date
   end
+  -- Cover picture (`cover_image:` in the YAML header), above the title; the PDF's is placed by cover.tex
+  if meta.cover_image and meta.title then
+    local width = FORMAT:match("docx") and "5.7in" or "100%"
+    local picture = pandoc.Image({}, pandoc.utils.stringify(meta.cover_image), "",
+                                 pandoc.Attr("", {}, { width = width }))
+    local title = pandoc.Inlines({ picture, pandoc.LineBreak() })
+    if FORMAT:match("docx") then title:insert(pandoc.LineBreak()) end -- a blank line under the picture
+    title:extend(pandoc.Inlines(meta.title))
+    meta.title = title
+  end
   return meta
 end
 

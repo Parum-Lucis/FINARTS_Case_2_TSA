@@ -1,3 +1,5 @@
+![Can They Hold Their Liquor? Group 6, FINARTS Case Study 2, with a bottle that is half Ginebra San Miguel gin and half Emperador brandy](%5BFINARTS%5D%20Case%20Study%202.png)
+
 # Can They Hold Their Liquor?
 
 **Forecasting 30-Trading-Day Volatility for Emperador and Ginebra San Miguel Returns with ARIMA–GARCH Models, 2016–2025**

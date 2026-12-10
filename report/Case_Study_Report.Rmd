@@ -7,6 +7,8 @@ author:
   - Roa, Marco Antonio
 subtitle: "FINARTS C02 · Group 6"
 professor: "Robert John Baulch"
+# picture at the top of the cover page (path inside report/)
+cover_image: images/cover.jpg
 date: "10 December 2026"
 toc-title: "Table of Contents"
 bibliography: Case-2-Bibliography.bib
@@ -275,9 +277,14 @@ tbl_placeholder <- function(caption, columns, stub) {
 # PDF: cover.tex prints \coverprofessor, defined here because cover.tex cannot read the YAML header.
 # HTML and Word: the filter report-layout.lua adds the line above the date.
 if (knitr::is_latex_output()) {
-  invisible(knitr::knit_meta_add(list(rmarkdown::latex_dependency(
-    "etoolbox", extra_lines = sprintf("\\def\\coverprofessor{%s}",
-                                      tex_escape(toupper(rmarkdown::metadata$professor %||% "")))))))
+  cover_lines <- sprintf("\\def\\coverprofessor{%s}",
+                         tex_escape(toupper(rmarkdown::metadata$professor %||% "")))
+  # the cover picture (`cover_image:`); the HTML and Word files get it from report-layout.lua
+  if (!is.null(rmarkdown::metadata$cover_image)) {
+    cover_lines <- c(cover_lines, sprintf("\\def\\coverimage{%s}",
+                                          here::here("report", rmarkdown::metadata$cover_image)))
+  }
+  invisible(knitr::knit_meta_add(list(rmarkdown::latex_dependency("etoolbox", extra_lines = cover_lines))))
 }
 ```
 

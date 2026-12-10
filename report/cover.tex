@@ -14,22 +14,27 @@
     \thispagestyle{empty}
     \centering
     \vspace*{\fill}
+    % Cover picture, from `cover_image:` in the YAML header
+    \ifdefined\coverimage
+      \includegraphics[width=0.74\textwidth]{\coverimage}\par
+      \vspace{0.65cm}
+    \fi
     {\LARGE\bfseries \@title \par}
-    \vspace{1.6cm}
+    \vspace{0.65cm}
     \rule{0.55\textwidth}{0.6pt}\par
     \ifx\@subtitle\@empty\else
-      \vspace{0.8cm}
+      \vspace{0.5cm}
       {\large \@subtitle \par}
     \fi
-    \vspace{1.6cm}
+    \vspace{0.65cm}
     {\Large
-      \renewcommand{\and}{\\[0.7em]}%
+      \renewcommand{\and}{\\[0.4em]}%
       \begin{tabular}[t]{c}\@author\end{tabular}\par}
-    \vspace{1.4cm}
+    \vspace{0.65cm}
     {\normalsize Submitted To \par}
     \vspace{0.4em}
     {\large \coverprofessor \par}
-    \vspace{1.4cm}
+    \vspace{0.65cm}
     {\large \@date \par}
     \vspace*{\fill}
   \end{titlepage}%
