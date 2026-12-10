@@ -2,3 +2,6 @@
 .Rhistory
 .RData
 .Ruserdata
+
+# cached model estimates written when the report is knitted (data/processed/cache)
+data/processed/cache/
