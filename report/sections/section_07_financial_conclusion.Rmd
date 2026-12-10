@@ -6,13 +6,13 @@
 set_section_colours("conclusion")
 ```
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+For both companies, the returns and volatility from 2016 to 2025 for these shares traded on the PSE provide a case study of emerging market return and volatility characteristics. The stocks show dependence on returns that cannot be traded economically, strong clustering of volatility, heavy tails, a long lasting level of volatility and very little movement each day. I think that when we look at the stocks together, the findings suggest that for stocks traded in markets, managing market risk should focus on using dynamic volatility and heavy tailed thresholds instead of timing directional trades based on returns and instead of diversifying holdings among the various spirits companies.
 
 ## Stakeholder Insights and Relevance
 
 ### Risk in Pesos
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod what the forecasts mean for PHP 100,000 held in each share.
+To help understand the models, Table 60 shows what the csGARCH-NIG volatility forecasts for December 29, 2025, mean in terms of losses in pesos. These losses come from a PHP 100,000 investment in each share. Do not include trading costs. {{tbl:next}} When we examine risk in pesos, the one-day downside exposure is the same for both EMI and GSMI. When we examine losses over a 30-trading-day period, EMI shows higher projected losses than GSMI.
 
 ```{r conclusion-peso-table}
 stake <- 100000
@@ -35,7 +35,7 @@ peso_rows |>
             col.names = c("Measure", company_cols), align = c("l", "r", "r"), rule_after = c(2, 5), full_width = TRUE)
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{fig:next}} excepteur sint occaecat the range of values the same PHP 100,000 could have after 30 trading days.
+For a PHP 100,000 investment, the next-day loss that only happens once in every 20 days (5% probability) is PHP 1,802 for EMI and PHP 1,739 for GSMI. The severe loss that occurs once in every 100 days (1% probability) is PHP 3,571 for EMI and PHP 3,292 for GSMI. When we extend the view to 30 trading days and run 10,000 paths, the cumulative losses jump. For EMI, the 1-in-20 loss is projected at PHP 7,149. The 1-in-100 loss at PHP 14,077. For GSMI, the numbers are PHP 6,301 and PHP 11,729. When we look at the loss among the worst 1% of simulated paths (expected shortfall), the difference becomes even clearer: EMI is at PHP 22,523 while GSMI is at PHP 16,259.
 
 ```{r conclusion-peso-plot, fig.width=9, fig.height=4, fig.cap="Value of PHP 100,000 after 30 trading days in 10,000 simulated paths of each selected model (dashed line: starting value; solid line: value that 1 path in 20 falls below; the most extreme 1% of paths lie beyond the axis)"}
 sim_value <- map_dfr(tickers, \(tk) tibble(ticker = tk, value = stake * exp(colSums(garch_sim[[tk]]$series) / 100))) |>
@@ -59,13 +59,13 @@ ggplot(sim_value, aes(value, fill = series)) +
   theme_report
 ```
 
-Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+Figure 32 shows the range of ending portfolio values from all 10,000 simulated paths for both companies. As the figure shows, in one out of every 20 simulations, the portfolio value for EMI ends up below PHP 92,851 after 30 trading days. For GSMI, the same happens below PHP 93,699. The worst 1% of outcomes go even lower for EMI, pulling the distribution further to the left. Still, even these projections are much better than the 30-day stretches seen between 2016 and 2025. Then, the 1-in-20 loss for EMI was PHP 10,569 and the 1-in-100 loss was PHP 31,774. For GSMI, those numbers were PHP 13,690 and PHP 22,321. We notice this improvement in risk profiles indicates where each stock stands as of 2026. EMI’s forecast volatility of 19.4 percent is slightly higher than EMI’s 30‑day median, which places EMI at the percentile. GSMI’s forecast volatility of 19.2 percent is considerably lower, which places GSMI at a percentile, far below GSMI’s historical average.
 
 ### Holding Both Shares
 
 <!-- Writer: this is an illustration of how risk combines, not a recommendation to buy either share. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next}} sed do eiusmod how the forecast volatility changes as money is moved between the two shares.
+Both Emperador and Ginebra San Miguel sell spirits in the market. {{fig:next}} A person who invests might think that the shares of Emperador and Ginebra San Miguel go up and down at the time, which would give very little chance to spread risk inside the same industry. 
 
 ```{r conclusion-mix-plot, fig.width=9, fig.height=4, fig.cap="Forecast 30-day volatility of a mix of the two shares (annualised, percent; solid: with the correlation of daily returns observed in 2016 to 2025; dashed: if the two shares always moved together)"}
 # volatility of a mix with share w in Emperador, from the two 30-day forecasts and a constant correlation r
@@ -98,7 +98,7 @@ ggplot(mix_curve, aes(100 * w, vol)) +
   theme_report
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{tbl:next}} excepteur sint occaecat the same comparison against what happened in the past.
+Figure 33 shows how the expected 30‑day annualized volatility changes when money moves back and forth between Emperador and Ginebra San Miguel.  {{tbl:next}} The figure compares the daily return correlation from 2016 to 2025, which is 0.060, with situation where Emperador and Ginebra San Miguel move exactly together. Because the daily returns of EMI and GSMI are almost independent, putting the amount of money into both shares cuts the expected 30‑day annualized volatility to 14.0%. That is than five percentage points lower than if you only held EMI, which has 19.4% or only held GSMI, which has 19.2%. Table 61 shows these portfolio projections next to the volatility that actually happened from 2016 to 2025 and during the first 30 trading days of 2026.
 
 ```{r conclusion-mix-table}
 past_pairs <- paired
@@ -124,11 +124,11 @@ mixes |>
             align = c("l", "r", "r", "r"), full_width = TRUE)
 ```
 
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+From 2016 to 2025, if you rebalance every day and ignore trading costs, a 50/50 split of Emperador and Ginebra San Miguel and a mix that gives 49% to EMI both kept annualized volatility at about 24.4% and 24.5%. Those mixes did better than holding EMI, which had 25.5% and they made the big swings of Ginebra San Miguel, which alone had 40.1%, much smoother. In the 30 trading days of 2026, both mixes produced 9.5% to 9.6% annualized volatility, matching the calm 9.3% that Ginebra San Miguel actually showed and protecting the portfolio from the larger 16.4% swing of EMI.
 
 ## Statistical Evidence and Economic Importance
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod which findings are large enough to matter in practice.
+In financial datasets, a pattern may appear statistically significant but still be too small to have real impact in actual trading or risk management. Table 62 compares the test results from Sections 4 and 5 with their practical importance for Emperador and Ginebra San Miguel. It helps separate statistical patterns from those that truly affect portfolio risk.
 
 ```{r conclusion-evidence-table}
 explained <- set_names(selected_summary$explained, selected_summary$ticker)
@@ -173,7 +173,7 @@ tibble::tribble(
             align = c("l", "l", "l", "l"), rule_after = 1:5, full_width = TRUE)
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{fig:next}} excepteur sint occaecat the predictable part of returns set against the cost of trading.
+Even though first-order return autocorrelation remains significant after adjusting for heteroskedasticity (p = 0.0148 for EMI and p = 0.0005 for GSMI), the ARIMA(1,0,0) models only explain 0.90% and 2.32% of return variance. Out of sample in 2025, these models do not outperform a zero-change forecast (p = 0.3937 for EMI and p = 0.1129 for GSMI). {{fig:next}} In contrast, time-varying volatility (ARCH-LM p < 0.0001), tails (with moves beyond three standard deviations occurring on 1.80% and 1.66% of days)  and weak cross-stock correlation (0.060) have substantial real-world effects on loss limits and asset allocation. Leverage asymmetry shows no significance.
 
 ```{r conclusion-cost-plot, fig.width=9, fig.height=3.4, fig.cap="Size of the change in expected return over the next 10 trading days after a move today, from the selected ARIMA models, against the cost of buying and selling once (dashed: from July 2025; dotted: before July 2025)"}
 cost_view <- econ |>
@@ -197,11 +197,11 @@ ggplot(cost_view, aes(size, after_move, colour = series, shape = series)) +
   theme_report
 ```
 
-Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+Figure 34 shows the size of return forecasts by comparing expected 10-day return changes from the ARIMA(1,0,0) models against PSE round-trip trading costs. As seen in Figure 34, after the PSE stock transaction tax was reduced on July 1, 2025-from 1.20% to 0.70%, the cumulative 10-day expected return from a typical one-standard-deviation move (0.17% for EMI and -0.34% for GSMI) or a large 5% move (0.53% for EMI and -0.66% for GSMI) does not cover the round-trip trading costs in any of the four cases tested. When bid-ask spreads and execution slippage are added into the picture, trading based on return persistence or reversal becomes even less practical.
 
 ## Hypothesis Scorecard
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod the three hypotheses of Section 1 against what we found.
+Table 63 brings the study back to its starting framework by comparing the three hypotheses set out in Section 1 against the statistical and out‑of‑sample evidence gathered across Sections 3 through 6. {{tbl:next}}
 
 ```{r conclusion-scorecard}
 selected_backtest <- map_dfr(tickers, \(tk) backtest(tk))
@@ -231,11 +231,11 @@ tibble::tribble(
             align = c("l", "l", "l", "l"), rule_after = 1:2, full_width = TRUE)
 ```
 
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+All three initial expectations hold up in the data. Return autocorrelation is statistically detectable ($p < 0.0001$). It is economically worthless after PSE transaction costs. Constant variance and normal innovations are firmly. Instead we see persistent volatility clustering and heavy‑tailed errors without leverage asymmetry. The csGARCH‑NIG forecasts also pass out‑of‑sample calibration checks across 2025 Value‑at‑Risk backtests, with the $p = 0.1111$ and in early‑2026 realized volatility windows.
 
 ## Limitations
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod the main limits of the data, the models and the forecasts.
+No econometric model can capture every detail of an emerging stock market. Several caveats shape how these findings should be interpreted. {{tbl:next}} Table 64 summarizes the data, modeling, forecasting and portfolio-construction limitations of the study and explains what each means for practical use.
 
 ```{r conclusion-limitations-table}
 unchanged <- map_dbl(set_names(tickers), \(tk) 100 * mean(ret_of(tk) == 0))
@@ -264,12 +264,18 @@ tibble::tribble(
             full_width = TRUE)
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+On the data side, 16% of daily returns for each firm are exactly zero because closing prices did not change. Also, 68 of the GSMI returns span trading days due to non-trading sessions that were especially common in 2016 and 2017. These liquidity frictions can cause spurious serial correlation and make short-run price movements harder to interpret. Focusing on two producers in the PSE spirits sector means the results should not be applied too broadly to other industries or markets. On the modeling side, the autoregressive parameter for EMI shifts between the first and second halves of the decade ($p = 0.0042$). The Nyblom-Hansen test rejects the idea of parameters across the full sample for both shares in the csGARCH-NIG model. The run variance component has near-unit persistence ($\rho \approx 1.000$), meaning regime shifts are carried forward without being pulled back to a fixed baseline. All estimates come from historical price returns. So the models cannot predict changes in excise taxes, currency fluctuations or ownership shifts.
+
+The simulation bands are wide, ranging from 5.0% to 29.5% for EMI and 7.9% to 32.6% for GSMI, showing that random future shocks matter more than estimation errors over a one-month period. Out-of-sample testing covers 2025 and one 30-day window in early 2026. The two-stock mix example assumes correlation and costless daily rebalancing. It is not meant to offer investment advice.
 
 ## Conclusion
 
 <!-- Writer: answer the title question; state that forecasts are uncertain and that nothing here is investment advice. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+Between 2016 and 2025, daily return predictability in Emperador and Ginebra on the PSE is statistically real yet far too small after trading costs to support profitable short-term directional trading. The predictive power is so small that it cannot support profitable short-term directional trading after accounting for trading costs. Robust statistical tests confirm that EMI shows first-order continuation, meaning past gains tend to continue. In contrast, GSMI shows first-order reversal, where past gains are often followed by losses. Yet, when we use ARIMA(1,0,0) models to predict returns, they explain less than two and a half percent of the variance in returns. These models do not outperform a zero-change forecast when tested out-of-sample in 2025. After the stock transaction tax cut on July 1, 2025, the expected ten-day return shifts remain below the round-trip costs on the PSE. Once you factor in commissions, exchange fees, clearing fees, taxes, bid-ask spreads and slippage, chasing momentum or reversal in either EMI or GSMI is unlikely to generate profits.
 
-Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.
+On the hand, conditional volatility and extreme tail losses change significantly over time. These dynamics are well captured by a tailed two-component model, the csGARCH-NIG. This model separates lived transitory shocks from a persistent long-run baseline component. It avoids the distortions that can come from single-regime models that appear integrated. The model produces calibrated risk limits that adapt to market regimes. Short-term shocks fade than twice as quickly for GSMI compared to EMI. However, neither stock shows significant leverage asymmetry under robust standard errors. This means that we do not need to add a penalty for downward shocks in either stock when modeling risk.
+
+As we look toward 2026, both EMI and GSMI have identical central 30-trading-day annualized volatility forecasts. EMI is forecasted at 19.4%. Gsmi at 19.2%. Despite these point estimates, the two values sit in very different places relative to their historical levels. EMI’s forecast is above its ten-year rolling 30-day median. In contrast, GSMI’s forecast is below its historical norm. Wide simulation bands show that random future shocks matter more over a month than any error from parameter estimation. Since the model parameters are based on past price returns and the long-run variance component has near-unit persistence, practitioners should re-estimate the models regularly as new data come in. They should rely on tailed Value-at-Risk and expected shortfall thresholds instead of treating any point forecast as a guarantee.
+
+For investors and risk managers watching the spirits sector, the most practical takeaway is structural rather than directional. Over the period from 2016 to 2025, EMI and GSMI show near-zero daily return correlation. When combining the two shares in a portfolio, the projected 30-trading-day annualized volatility drops to 14.0%. This results in risk reduction compared to holding either stock alone, while still maintaining full exposure to the sector.
