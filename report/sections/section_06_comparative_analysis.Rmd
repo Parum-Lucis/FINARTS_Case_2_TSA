@@ -243,7 +243,7 @@ Figure 29 illustrates the 30-day volatility forecasts generated as of December 2
 
 <!-- Case brief IV.A: relate similarities and differences to the shared industry where reasonable, without claiming causation. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} nemo enim ipsam voluptatem what the two companies share and where they differ.
+This subsection examines the similarities and differences in the return and volatility behaviour of EMI and GSMI within their shared industry context. Table 59 presents the comparative rolling correlation results, while Figures 30 and 31 illustrate their respective annual volatility patterns and movements over the observation period.
 
 ```{r compare-similarities-table}
 fc <- forecast_30$ann_30[match(tickers, forecast_30$ticker)]
@@ -270,7 +270,11 @@ tibble::tribble(
             col.names = c("Aspect", "Verdict", "Evidence"), align = c("l", "l", "l"), full_width = TRUE)
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{fig:next}} excepteur sint occaecat how volatile each share was in each year.
+Table 59 reveals similarities in their return and volatility model specifications, alongside differences in their short-run market behaviour. Both companies are best fitted by an ARIMA(1,0,0) return model, indicating that the same autoregressive model order adequately captures the dynamics of their daily returns. However, the estimated AR(1) coefficients differ in direction, with EMI recording a positive coefficient of 0.095 and GSMI a negative coefficient of -0.152. Assuming these are the AR(1) coefficients, EMI exhibits a relatively weak tendency toward return continuation, whereas GSMI displays a tendency toward partial reversal in daily returns.
+
+Regarding volatility modelling, both companies are fitted by the Component Standard GARCH model with Normal Inverse Gaussian errors (csGARCH-NIG), suggesting that the same model specification captures their volatility characteristics. Additionally, the asymmetry tests reported in Table 56 show no statistically significant evidence of leverage effects in either stock, indicating that negative and positive price movements of comparable magnitude do not produce significantly different volatility responses.
+
+Despite these similarities, the companies exhibit substantially different speeds of volatility adjustment. EMI has an estimated volatility shock half-life of 12.6 trading days, compared with only 5.2 trading days for GSMI. As illustrated in Figure 27 and further quantified in Table 57, EMI therefore takes approximately 2.4 times longer to dissipate an equivalent proportion of its initial short-run volatility shock. Nevertheless, their forecast annualized 30-day volatility levels remain relatively similar at 19.4% for EMI and 19.2% for GSMI (Table 58). Finally, the correlation between their daily returns is only 0.06, indicating weak day-to-day co-movement and suggesting that their daily price movements are largely independent of one another.
 
 ```{r compare-annual-volatility, fig.width=9, fig.height=4, fig.cap="Volatility of daily log returns in each year, 2016 to 2025 (standard deviation within the year, annualised, percent)"}
 annual_vol <- returns |>
@@ -291,7 +295,11 @@ ggplot(annual_vol, aes(year, vol, colour = series, shape = series)) +
   theme_report
 ```
 
-Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum. {{fig:next}} sed do eiusmod how closely the two shares moved together over time.
+As shown in Figure 30, GSMI initially exhibited substantially higher annual volatility, recording 55% in 2016 and reaching a peak of 66% in 2017, compared with 28% and 19% for EMI, respectively. However, GSMI's volatility generally declined over the succeeding years, falling to 46% in 2018, 41% in 2019, and approximately 40% in both 2020 and 2021. It subsequently decreased to 28% in 2022, increased slightly to 29% in 2023, and continued declining to 21% in 2024 and 18% in 2025. In contrast, EMI's volatility followed a more variable pattern. From 2016 to 2019, it steadily declined from 28% to 12%, before increasing to 34% in 2020, 35% in 2021, and 38% in 2022. This was followed by a sharp decrease to 10% in 2023 and a slight recovery to 13% in 2024, before rebounding to 26% in 2025.
+
+The relative volatility levels of the two companies also changed throughout the sample period. GSMI consistently recorded higher annual volatility than EMI from 2016 to 2021. However, the relationship reversed in 2022, when EMI's volatility reached 38%, compared with GSMI's 28%. GSMI regained higher volatility levels in 2023 and 2024, recording 29% and 21%, respectively, compared with EMI's 10% and 13%. By 2025, EMI once again exhibited higher volatility at 26%, while GSMI recorded 18%. The largest difference occurred in 2017, when GSMI's volatility exceeded EMI's by approximately 47 percentage points. By 2025, the difference had reversed, with EMI recording volatility approximately 8 percentage points higher than GSMI.
+
+The annual volatility patterns further indicate that the two companies did not consistently experience similar changes in volatility over time. For instance, EMI's volatility increased substantially in 2020, while GSMI's remained relatively stable. Similarly, EMI experienced a sharp decline in 2023, whereas GSMI's volatility changed only slightly. These contrasting movements are consistent with the weak daily-return correlation of 0.06 reported in Table 59, although the correlation measures the co-movement of daily returns rather than annual volatility levels. The 2025 annual volatility estimates of 26% for EMI and 18% for GSMI can also be considered alongside the model-based 30-day volatility forecasts reported in Table 58, which stand at 19.4% and 19.2%, respectively. The difference between these figures reflects the distinct measurement periods and approaches used in calculating historical annual volatility and model-based 30-day forecasts.
 
 ```{r compare-rolling-correlation, fig.width=9, fig.height=3.6, fig.cap="Correlation of the two companies' daily returns over the previous 250 trading days on which both traded (dashed line: correlation over 2016 to 2025)"}
 corr_window <- 250
@@ -311,4 +319,6 @@ ggplot(rolling_corr, aes(date, correlation)) +
   theme_report
 ```
 
-Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed quia non numquam eius modi tempora incidunt ut labore et dolore magnam aliquam quaerat voluptatem.
+The rolling correlation between EMI and GSMI's daily returns remained consistently weak throughout the observation period, with values ranging approximately from −0.10 to 0.24. The correlation never approached 1, indicating that the two stocks did not exhibit a strong positive linear relationship in any one-year rolling window. The highest correlation levels occurred between 2018 and 2021, when the estimates generally ranged from 0.10 to 0.20 and reached a peak of approximately 0.24 in late 2020. During this period, the relationship was relatively stronger than the full-sample correlation of 0.06, although it remained weak overall.
+
+However, the rolling correlation declined sharply in mid-2021, falling from approximately 0.20 to near zero and eventually entering negative territory. From 2022 to 2023, it fluctuated around zero, reaching a low of approximately −0.09 in late 2022 or early 2023. The correlation subsequently increased to around 0.15 in early 2024 before declining again to approximately 0.05. From 2025 onward, the relationship gradually weakened, with the correlation turning slightly negative and reaching approximately −0.05 to −0.06 by early 2026.
