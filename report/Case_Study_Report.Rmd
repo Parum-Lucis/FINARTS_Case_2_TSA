@@ -1,7 +1,7 @@
 ---
 title: "Can They Hold Their Liquor? Forecasting 30-Trading-Day Volatility for Emperador and Ginebra San Miguel Returns with ARIMA–GARCH Models, 2016–2025"
 author:
-  - 'Macayan, Adrian Denzel\*'
+  - Macayan, Adrian Denzel
   - Miranda, Lara Stephanie
   - Olaco, Tiarra
   - Roa, Marco Antonio
@@ -304,7 +304,7 @@ end_date   <- ymd("2025-12-31")
 
 # Executive Summary
 
-This study examines the return dynamics sand forecasts the 30-trading day volatility for Emperador Inc. (EMI) and Ginebra San Miguel Inc. (GSMI) on the basis of daily log returns from 2016 to 2025. ARIMA(1,0,0) models reveal statistically significant return continuation for EMI and return reversal for GSMI. However, neither model significantly outperforms the no-change benchmark in 2025, and predictable returns are insufficient to cover transaction costs on the PSE. Volatility clustering and heavy-tailed distributions support the selection of component GARCH models with Normal Inverse Gaussian errors (csGARCH-NIG) for both companies. Annualized 30-trading-day volatility forecasts are 19.4% for EMI and 19.2% for GSMI, while realized volatility in early 2026 reaches 16.4% and 9.3%, respectively, within the simulated ranges. Despite operating in the same industry, the companies exhibit weak return correlation, providing potential diversification benefits. Overall, the findings emphasize the importance of dynamic volatility forecasting and tail-risk assessment over short-term directional trading for financial risk management.
+This analysis report examines the return dynamics and forecasts the 30-trading-day volatility of Emperador Inc. (EMI) and Ginebra San Miguel Inc. (GSMI) using daily log returns from 2016 to 2025. ARIMA(1,0,0) models show statistically significant return continuation for EMI and reversal for GSMI. However, neither significantly outperformed a no-change forecast in 2025, and the predictable returns are too small to cover trading costs on the PSE. Volatility clustering and heavy tails support component GARCH models with normal inverse Gaussian errors (csGARCH-NIG) for both companies. Annualized 30-trading-day volatility forecasts are 19.4% for EMI and 19.2% for GSMI; realized volatility in early 2026 was 16.4% and 9.3%, both within the simulated ranges. Despite sharing an industry, the two shares are barely correlated, so holding both can lower risk. Overall, we stress that market risk management should still rely on dynamic volatility and tail-risk measures rather than our predicted short-term price direction.
 
 \newpage
 

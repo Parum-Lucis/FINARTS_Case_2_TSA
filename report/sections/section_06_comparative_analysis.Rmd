@@ -10,13 +10,13 @@ company_cols <- c("Emperador (EMI)", "Ginebra San Miguel (GSMI)")   # column hea
 colour_of    <- function(tk) company_colours[[company_labels[[tk]]]]
 ```
 
-Section 6 presents a comparative analysis of EMI and GSMI to examine the similarities and differences in their stock return behaviour, volatility characteristics, and responses to market conditions over the 2016–2025 period. The discussion begins with a comparison of the selected ARIMA models and their respective estimation and diagnostic results, followed by an assessment of the GARCH models, focusing on volatility persistence, shock dissipation, and model adequacy. The analysis then compares the companies' 30-trading-day volatility forecasts to assess their projected risk levels and uncertainty ranges. Finally, the shared industry context examines the extent to which the two companies exhibit similar return movements and volatility patterns despite operating within the same industry.
+Prior work discussed simply modeled each company on its own, with the same data treatment, the same candidate models and the same tests. Here, we analyze the results side by side, which is what our central question asks: how the return behavior and the time-varying volatility of Emperador and Ginebra differ. Because the two companies were treated alike, we emphasize that a difference between their results should reflect the shares themselves and not the way we analyzed them.
 
 ## ARIMA Results Comparison
 
-<!-- Case brief IV.A: compare model orders, evidence of serial dependence and residual adequacy. -->
+### Model Orders and Serial Dependence
 
-This subsection presents a comparative analysis of the ARIMA estimation results for EMI and GSMI over the 2016–2025 period to examine their daily stock return behaviour and the extent to which past returns influence subsequent movements. The analysis covers the selected model specifications, autoregressive coefficients, explanatory power, diagnostic tests, coefficient stability across subperiods, and 2025 forecast performance. Table 55 summarizes the estimation and diagnostic results, while Figure 26 illustrates the AR(1) coefficient estimates and their changes across the two subperiods, highlighting the differences in return continuation, reversal, and stability between the companies.
+The first comparison concerns the direction of returns, that is, whether yesterday's move says anything about today's. {{tbl:next}} brings together the models selected in Section 4, their evidence of serial dependence, their residual diagnostics and their forecast record in 2025.
 
 ```{r compare-arima-table}
 sel_coef <- function(tk, column) {
@@ -48,11 +48,35 @@ arima_compare |>
             col.names = c("Dimension", company_cols), align = c("l", "r", "r"), rule_after = c(5, 7, 11), full_width = TRUE)
 ```
 
-The ARIMA estimation results for EMI and GSMI from 2016 to 2025 indicate that both companies are best represented by an ARIMA(1,0,0) model, which incorporates the first-order autoregressive behaviour of daily stock returns. However, the selected specifications differ in their constant terms, with EMI having no constant term and GSMI including one. The estimated AR(1) coefficients are positive and statistically significant for EMI at 0.095 (p = 0.0148) and negative and statistically significant for GSMI at −0.152 (p = 0.0005), based on robust standard errors. These results indicate different patterns in daily return behaviour: EMI exhibits return continuation, wherein positive or negative movements tend to be followed by movements in the same direction, while GSMI exhibits return reversal, wherein movements tend to be followed by movements in the opposite direction. Despite their statistical significance, the models have limited explanatory power, accounting for only 0.90% of EMI's and 2.32% of GSMI's daily return variance.
+```{r g6-arima-facts}
+g6_dec   <- function(x, d = 3) sprintf(paste0("%.", d, "f"), x)
+g6_p     <- function(p) if (p < 0.0001) "p < 0.0001" else sprintf("p = %.4f", p)
+g6_b     <- function(tk) coef(arima_fits[[tk]])[["ar1"]]
+g6_share <- function(tk) selected_summary$explained[selected_summary$ticker == tk]
+g6_stab  <- function(tk) stability_tests$p[stability_tests$ticker == tk]
+g6_kurt  <- function(tk) resid_dist$exkurt[resid_dist$ticker == tk]
+stopifnot("The two companies no longer share one ARIMA order" = n_distinct(selected$model) == 1,
+          "The constant is no longer included for Ginebra only" = !arima_mean[["EMI"]] && arima_mean[["GSMI"]],
+          "The first-lag coefficients no longer have opposite signs" = g6_b("EMI") > 0 && g6_b("GSMI") < 0,
+          "A first-lag coefficient is no longer significant" = all(map_dbl(tickers, \(tk) sel_coef(tk, "ols_p")) < alpha),
+          "The returns are no longer clearly autocorrelated" = all(return_lb$p[return_lb$lag == 10] < 0.0001),
+          "Only Emperador's residuals should still be autocorrelated" =
+            resid_p("EMI", "Residuals", 10) < alpha && resid_p("GSMI", "Residuals", 10) >= alpha,
+          "The squared residuals are no longer clearly autocorrelated" =
+            all(map_dbl(tickers, \(tk) resid_p(tk, "Squared residuals", 10)) < 0.0001),
+          "Both models should beat the no-change forecast, though not significantly" =
+            all(map_dbl(tickers, \(tk) oos_of(tk, "rel_rmse")) < 1) && all(map_dbl(tickers, \(tk) oos_of(tk, "dm_p")) >= alpha))
+```
 
-The stability tests further reveal differences in the consistency of these return patterns across the sample period. For EMI, the AR(1) coefficient differs significantly between the 2016–2020 and 2021–2025 subperiods (p = 0.0042), indicating that its return continuation pattern was not stable over time. In contrast, the corresponding test for GSMI is not statistically significant (p = 0.9246), suggesting that its return reversal pattern remained relatively stable across the two subperiods. The Ljung-Box tests on the original returns also indicate significant autocorrelation at lag 10 for both companies (p less than 0.0001), supporting the inclusion of an autoregressive term in their respective models. However, diagnostic tests on the residuals reveal that the AR(1) specification does not fully capture the serial dependence in EMI's returns, as indicated by significant residual autocorrelation (p = 0.0042). In comparison, GSMI's residuals show no significant autocorrelation (p = 0.4132), suggesting that its selected model adequately accounts for the linear dependence in daily returns at the tested lag.
+Both companies are described by the same order, ARIMA(1,0,0), in which today's return depends on yesterday's. They differ in the constant term, which only Ginebra's model includes, and above all in the sign of the first-lag coefficient. For Emperador it is `r sprintf("%+.3f", g6_b("EMI"))` (robust `r g6_p(sel_coef("EMI", "ols_p"))`), so a rise tends to be followed by a further rise and a fall by a further fall. For Ginebra it is `r sprintf("%+.3f", g6_b("GSMI"))` (`r g6_p(sel_coef("GSMI", "ols_p"))`), so a move tends to be partly reversed the next day. Both patterns are statistically significant but small, as the models explain only `r g6_dec(g6_share("EMI"), 2)`% of the variance of Emperador's daily returns and `r g6_dec(g6_share("GSMI"), 2)`% of Ginebra's.
 
-Furthermore, the Ljung-Box tests on squared residuals are statistically significant for both companies (p less than 0.0001), indicating the presence of remaining volatility clustering that is not captured by the ARIMA models. This supports the subsequent use of GARCH models to account for time-varying conditional variance. The residuals also exhibit substantial excess kurtosis, with values of 31.85 for EMI and 33.15 for GSMI, indicating pronounced heavy-tailed behaviour and supporting the use of the Normal Inverse Gaussian (NIG) error distribution in the volatility models. Finally, the 2025 forecast evaluation shows that the forecast error ratios relative to a no-change benchmark are 0.988 for EMI and 0.970 for GSMI. Although both values are slightly below 1, indicating marginally lower forecast errors than the benchmark, the improvements are not statistically significant, with p-values of 0.3937 for EMI and 0.1129 for GSMI. Consequently, neither ARIMA model demonstrates a statistically significant improvement in forecasting 2025 daily returns compared with simply assuming no change.
+The two models also differ in how completely they capture this dependence. Both return series are clearly autocorrelated according to the Ljung-Box test at lag 10 (p < 0.0001), which is why each needs an autoregressive term. Once it is included, Ginebra's residuals show no significant autocorrelation (`r g6_p(resid_p("GSMI", "Residuals", 10))`), whereas Emperador's still do (`r g6_p(resid_p("EMI", "Residuals", 10))`), so its model leaves some linear structure unexplained. Instead, what the two have in common is what the ARIMA models cannot handle: for both, the squared residuals remain strongly autocorrelated (p < 0.0001), and the residuals have tails far heavier than normal, with excess kurtosis of `r g6_dec(g6_kurt("EMI"), 2)` and `r g6_dec(g6_kurt("GSMI"), 2)`. These are the two features that the GARCH models and their heavy-tailed errors were built to capture.
+
+In the one-day-ahead forecasts for 2025, both models did slightly better than simply predicting no change, with forecast errors `r g6_dec(oos_of("EMI", "rel_rmse"))` and `r g6_dec(oos_of("GSMI", "rel_rmse"))` times as large as those of that benchmark. Neither improvement is statistically significant (`r g6_p(oos_of("EMI", "dm_p"))` for Emperador and `r g6_p(oos_of("GSMI", "dm_p"))` for Ginebra). For practical purposes, then, neither company's next-day return can be usefully predicted from its past.
+
+### Stability of the Daily Pattern
+
+A single coefficient for ten years assumes that the pattern held throughout. {{fig:next}} plots the first-lag coefficient of each company for the whole sample and for each half, with its 95% interval.
 
 ```{r compare-arima-coef, fig.width=9, fig.height=3.6, fig.cap="First-lag autoregressive coefficient of each company, whole sample and each half (dot: least-squares estimate; line: 95% interval from heteroskedasticity-robust standard errors; dashed line: zero, no pattern)"}
 coef_periods <- map_dfr(tickers, \(tk) {
@@ -81,17 +105,28 @@ ggplot(coef_periods, aes(estimate, period, colour = series)) +
   theme_report
 ```
 
-Figure 26 illustrates the estimated first-order autoregressive (AR(1)) coefficients for EMI and GSMI across the full sample period of 2016–2025 and the two subperiods, 2016–2020 and 2021–2025. The point estimates represent the estimated coefficients, while the horizontal lines indicate their 95% confidence intervals based on heteroskedasticity-robust standard errors. The dashed horizontal line at zero serves as the reference point for identifying the direction of return behaviour. Estimates above zero indicate return continuation, whereas estimates below zero indicate return reversal.
+```{r g6-coef-facts}
+g6_coef <- function(tk, h, column = "estimate") coef_periods[[column]][coef_periods$ticker == tk & coef_periods$period == h]
+g6_ci   <- function(tk, h) g6_coef(tk, h) + c(-1.96, 1.96) * g6_coef(tk, h, "se")
+g6_ar_garch <- function(tk) selected_garch_coefs$rp[selected_garch_coefs$ticker == tk & selected_garch_coefs$term == "ar1"]
+stopifnot("Emperador's first-half interval should include zero and its second-half interval lie above it" =
+            g6_ci("EMI", halves[1])[1] < 0 && g6_ci("EMI", halves[1])[2] > 0 && g6_ci("EMI", halves[2])[1] > 0,
+          "Emperador's two intervals should not overlap" = g6_ci("EMI", halves[1])[2] < g6_ci("EMI", halves[2])[1],
+          "Both of Ginebra's intervals should lie below zero" =
+            g6_ci("GSMI", halves[1])[2] < 0 && g6_ci("GSMI", halves[2])[2] < 0,
+          "Only Emperador's coefficient should differ between the halves" = g6_stab("EMI") < alpha && g6_stab("GSMI") >= alpha,
+          "Under GARCH, only Ginebra's AR(1) term should remain significant" = g6_ar_garch("EMI") >= alpha && g6_ar_garch("GSMI") < alpha)
+```
 
-For the full sample, EMI records a positive AR(1) coefficient of 0.095, while GSMI records a negative coefficient of −0.152. Both confidence intervals exclude zero, consistent with the statistically significant results reported in Table 55, with p-values of 0.0148 and 0.0005, respectively. However, the subperiod estimates reveal differences in the stability of these patterns. EMI's coefficient changes from −0.027 in 2016–2020, with a confidence interval extending from approximately −0.14 to 0.08, to +0.187 in 2021–2025, with an interval ranging from approximately +0.09 to +0.29. Since the first interval includes zero while the second excludes it, EMI exhibits no statistically detectable return pattern during the first subperiod but demonstrates significant return continuation in the second. The positive full-sample estimate therefore reflects the stronger continuation pattern observed during the latter half of the sample. The change is consistent with the significant coefficient stability test reported in Table 55 (p = 0.0042).
+As illustrated, Emperador's pattern is not stable. In 2016–2020, its coefficient was `r sprintf("%+.3f", g6_coef("EMI", halves[1]))`, with an interval from `r g6_dec(g6_ci("EMI", halves[1])[1], 2)` to `r g6_dec(g6_ci("EMI", halves[1])[2], 2)` that includes zero, so there was no detectable pattern. In 2021–2025, it was `r sprintf("%+.3f", g6_coef("EMI", halves[2]))`, with an interval from `r g6_dec(g6_ci("EMI", halves[2])[1], 2)` to `r g6_dec(g6_ci("EMI", halves[2])[2], 2)` that lies wholly above zero. The two intervals do not even overlap, in line with the stability test in the table above (`r g6_p(g6_stab("EMI"))`). Thus, following earlier analysis, the continuation seen over the whole sample therefore comes from its second half of the period of interest.
 
-In contrast, GSMI's AR(1) coefficients remain consistently negative across both subperiods, recording −0.155 in 2016–2020 and −0.141 in 2021–2025. Their respective confidence intervals, approximately −0.27 to −0.04 and −0.21 to −0.07, both exclude zero, indicating persistent return reversal throughout the observation period. The estimates are also close to the full-sample coefficient of −0.152, supporting the stability of GSMI's return behaviour, consistent with the insignificant coefficient stability test in Table 55 (p = 0.9246). The confidence intervals for GSMI's two subperiod estimates overlap substantially, whereas those for EMI overlap only minimally, around 0.08 to 0.09. This difference visually reinforces the contrasting stability patterns observed between the two companies.
+Ginebra's pattern, in contrast, was much the same in both halves, with least-squares estimates of `r sprintf("%+.3f", g6_coef("GSMI", halves[1]))` and `r sprintf("%+.3f", g6_coef("GSMI", halves[2]))`, with both intervals below zero and no significant difference between them (`r g6_p(g6_stab("GSMI"))`). The GARCH models of Section 5 point the same way: once changing volatility is allowed for, Emperador's autoregressive term is no longer significant, while Ginebra's remains so. We therefore treat Ginebra's next-day reversal as a lasting feature of the share and would not rely on Emperador's continuation to persist.
 
 ## GARCH Results Comparison
 
-<!-- Case brief IV.A: compare selected specifications, persistence and possible asymmetry. -->
+### Specification, Persistence and Asymmetry
 
-Table 56 presents a comparative summary of the GARCH estimation results for Emperador (EMI) and Ginebra San Miguel (GSMI) over the 2016-2025 period, using the selected volatility model for each company. Both stocks are best fitted by the Component Standard GARCH model with Normal Inverse Gaussian errors (csGARCH-NIG), which distinguishes between permanent and transitory volatility components while accommodating the fat-tailed and skewed characteristics of stock returns. The table examines several aspects of volatility behaviour, including short-run shock persistence (α + β) and its corresponding half-life, as well as the persistence parameter (ρ) and end-of-2025 level of long-run volatility. It also reports the results of the GJR-GARCH and eGARCH asymmetry tests to assess the presence of leverage effects, alongside ARCH-LM and sign bias tests to evaluate the adequacy of the standardized residuals. Finally, the table presents the 2025 Value-at-Risk (VaR) backtesting results, comparing the observed number of breaches at the 5% and 1% VaR levels against their respective expected frequencies.
+The second comparison concerns volatility. {{tbl:next}} sets the selected GARCH models side by side: their structure, the persistence of shocks, the tests for asymmetry, the diagnostics of the standardized residuals and the value-at-risk record of 2025.
 
 ```{r compare-garch-table}
 selected_garch <- function(tk) filter(garch_all, ticker == tk, as.character(key) == garch_selected[[tk]])
@@ -106,7 +141,7 @@ dist_labels <- c(norm = "Normal", std = "Student-t", sstd = "Skewed Student-t", 
 
 garch_compare <- tibble(dimension = c(
   "Selected model", "Error distribution", "Short-run persistence (alpha + beta)", "Half-life of a short-run shock (trading days)",
-  "Long-run persistence (rho)", "Long-run volatility, end of 2025 (annualised, %)",
+  "Long-run persistence (rho)", "Long-run volatility, end of 2025 (annualized, %)",
   "Extra effect of falls, GJR model (p-value)", "Asymmetry, eGARCH model (p-value)",
   "Volatility clustering left, ARCH-LM lag 10 (p-value)", "Sign bias test (p-value)",
   "2025 days beyond the 5% value at risk (expected)", "2025 days beyond the 1% value at risk (expected)"))
@@ -126,13 +161,34 @@ garch_compare |>
             col.names = c("Dimension", company_cols), align = c("l", "r", "r"), rule_after = c(2, 6, 10), full_width = TRUE)
 ```
 
-In terms of short-run volatility persistence, EMI records a higher + value of 0.947 compared with GSMI's 0.876, indicating that volatility shocks affecting EMI take longer to dissipate. Consistent with these findings, the estimated half-life of volatility shocks is 12.6 trading days for EMI and 5.2 trading days for GSMI, suggesting that EMI's volatility shocks take more than twice as long to decline by half. Meanwhile, long-run volatility persistence is equally high for both companies, with an estimated  of 1.000, indicating that their permanent volatility components exhibit near-unit-root behaviour and do not quickly revert to a fixed long-run mean. Despite the differences in short-run persistence, their annualized long-run volatility estimates at the end of 2025 remain relatively similar, at 19.8% for EMI and 19.2% for GSMI. 
+```{r g6-garch-facts}
+g6_s <- function(tk, column) selected_garch(tk)[[column]]
+g6_v <- function(tk, column) backtest(tk)[[column]]
+stopifnot("The two companies no longer share the component GARCH model with NIG errors" = all(garch_selected == "csGARCH-NIG"),
+          "Emperador's short-run shocks no longer last more than twice as long" = g6_s("EMI", "halflife") > 2 * g6_s("GSMI", "halflife"),
+          "Long-run persistence is no longer about 1 for both" = all(map_dbl(tickers, g6_s, "rho") > 0.999),
+          "An asymmetry parameter is now significant" = all(garch_asym$asym_p >= alpha),
+          "A diagnostic of a selected model now rejects" =
+            all(map_dbl(tickers, \(tk) diag_p(tk, "ARCH-LM, standardized residuals", 10)) >= alpha) &&
+            all(map_dbl(tickers, \(tk) diag_p(tk, "Sign bias, joint test (Engle and Ng)")) >= alpha),
+          "A backtest of a selected model now rejects" =
+            all(map_lgl(tickers, \(tk) all(c(g6_v(tk, "t1_uc_p"), g6_v(tk, "t5_uc_p"), g6_v(tk, "t1_cc_p"), g6_v(tk, "t5_cc_p")) >= alpha))),
+          "The selected models no longer have more exceedances than expected" =
+            all(map_lgl(tickers, \(tk) g6_v(tk, "t5_actual") > g6_v(tk, "t5_expected") && g6_v(tk, "t1_actual") > g6_v(tk, "t1_expected"))),
+          "The two companies no longer have the same number of 1% exceedances" = g6_v("EMI", "t1_actual") == g6_v("GSMI", "t1_actual"))
+```
 
-Furthermore, the asymmetry tests using GJR-GARCH and eGARCH specifications produce statistically insignificant p-values ranging from 0.1564 to 0.9804, providing insufficient evidence of leverage effects in either stock. The results suggest that negative price movements do not generate significantly greater volatility than positive movements of comparable magnitude. Similarly, the ARCH-LM and sign bias diagnostic tests yield p-values ranging from 0.6632 to 0.9994, indicating no significant evidence of remaining ARCH effects or sign bias in the standardized residuals. Finally, the 2025 Value-at-Risk (VaR) backtesting results suggest a slight underestimation of market risk by both models. At the 5% confidence level, EMI recorded 17 breaches and GSMI recorded 14, compared with 12.2 expected breaches. At the 1% confidence level, both stocks recorded four breaches against an expected 2.4. Although the observed breaches indicate a modest underestimation of risk, the differences have not been formally established as statistically significant through backtesting procedures such as the Kupiec test.
+Both shares call for the same model, a component GARCH with normal inverse Gaussian errors (csGARCH-NIG), which separates a slowly moving long-run level of volatility from short-lived shocks around it and allows for heavy, slightly skewed tails [@engle_longrun_1999; @barndorff_normal_1997]. In both, the long-run persistence $\rho$ is essentially one, and the long-run level at the end of 2025 was almost the same: `r g6_dec(g6_s("EMI", "lr_now"), 1)`% a year for Emperador and `r g6_dec(g6_s("GSMI", "lr_now"), 1)`% for Ginebra.
 
-### How Fast a Volatility Shock Fades
+The difference lies in the short run. Emperador's short-run persistence $\alpha + \beta$ is `r g6_dec(g6_s("EMI", "persist"))`, against `r g6_dec(g6_s("GSMI", "persist"))` for Ginebra. As a result, half of a shock to Emperador's volatility takes `r g6_dec(g6_s("EMI", "halflife"), 1)` trading days to fade, more than twice the `r g6_dec(g6_s("GSMI", "halflife"), 1)` days for Ginebra.
 
-Beyond differences in long-run volatility levels, EMI and GSMI also differ in how quickly volatility shocks dissipate. This section examines their respective adjustment speeds using the short-run component of the selected csGARCH-NIG models. Figure 27 illustrates the proportion of an initial short-run volatility shock that remains over successive trading days, with the estimated half-life marked for each company. Table 57 extends this comparison by reporting the number of trading days required for 50%, 75%, and 90% of the initial shock to dissipate. The long-run component is excluded from both analyses because its persistence parameter is approximately 1, indicating that it does not substantially revert over time.
+Neither share responds to falls differently from rises. The p-values of the four asymmetry parameters lie between `r g6_dec(min(garch_asym$asym_p), 4)` and `r g6_dec(max(garch_asym$asym_p), 4)`, so we find no evidence that a fall raises volatility more than a rise of the same size. Both selected models also pass their diagnostics, with no remaining ARCH effects and no sign bias in the standardized residuals at the 5% significance level.
+
+In 2025, losses exceeded the value at risk somewhat more often than expected for both companies. At the 5% level, there were `r g6_v("EMI", "t5_actual")` exceedances for Emperador and `r g6_v("GSMI", "t5_actual")` for Ginebra, against about `r g6_dec(g6_v("EMI", "t5_expected"), 1)` expected, and at the 1% level there were `r g6_v("EMI", "t1_actual")` each, against about `r g6_dec(g6_v("EMI", "t1_expected"), 1)`. Neither the Kupiec test nor the Christoffersen test rejects at the 5% significance level for either company (Section 5), so we assess that the excess is small enough to have arisen by chance.
+
+### Volatility Shock over Time
+
+Half-lives are easier to compare when seen over time. {{fig:next}} shows the share of a short-run shock that remains after each trading day under the two selected models. We leave out the long-run component, which, with a persistence of about one, hardly fades at all.
 
 ```{r compare-shock-fade, fig.width=9, fig.height=4, fig.cap="Share of a short-run volatility shock that remains after each trading day under the selected component GARCH models (points: half-life; the long-run component of the models, whose persistence is about 1, does not fade and is not shown)"}
 fade_days <- 40
@@ -162,7 +218,16 @@ ggplot(fade_paths, aes(day, left, colour = series, linetype = series)) +
   theme_report
 ```
 
-The results in Figure 27 highlights differences in the speed at which EMI and GSMI adjust following a volatility shock. Although both companies begin at 100% immediately after the shock, GSMI exhibits a substantially faster decline in its remaining shock than EMI. Specifically, GSMI reaches its half-life after 5.2 trading days, whereas EMI requires 12.6 trading days, indicating that EMI's volatility shock takes approximately 2.4 times longer to decline by half. The difference becomes more pronounced over time, with EMI retaining approximately 58% of its initial shock after 10 trading days, compared with 27% for GSMI. After 20 trading days, the remaining shock decreases to approximately 34% for EMI and 7% for GSMI. By the 40th trading day, GSMI's remaining shock falls below 1%, while EMI retains approximately 11%. The largest difference between the two curves occurs around the 10th to 15th trading day, during which EMI continues to retain a considerably larger proportion of its initial volatility shock. Thereafter, the gap gradually narrows as GSMI's remaining shock approaches zero. These differences are consistent with the short-run persistence estimates presented in Table 56, wherein EMI retains 94.7% of its volatility shock per trading day, compared with 87.6% for GSMI. Although the difference in daily persistence is relatively small, its cumulative effect produces substantially different volatility decay patterns over time. Consequently, EMI's elevated volatility persists for a longer period following market shocks, requiring its volatility forecasts to adjust more gradually toward normal levels, whereas GSMI exhibits a faster decline in volatility following similar disturbances.
+```{r g6-fade-facts}
+g6_left <- function(tk, day) 100 * fade_info$persist[fade_info$ticker == tk]^day                  # % remaining
+g6_days <- function(tk, gone) log(1 - gone) / log(fade_info$persist[fade_info$ticker == tk])      # days until faded
+g6_times <- g6_days("EMI", 0.5) / g6_days("GSMI", 0.5)
+stopifnot("Ginebra's shock has not all but vanished after 40 days" = g6_left("GSMI", 40) < 1,
+          "90% of Ginebra's shock no longer fades within a trading month, or Emperador's within about two" =
+            g6_days("GSMI", 0.9) < 20 && abs(g6_days("EMI", 0.9) - 42) < 5)
+```
+
+The two curves start together and soon separate. After 10 trading days, or two weeks, `r sprintf("%.0f", g6_left("EMI", 10))`% of a shock to Emperador's volatility remains but only `r sprintf("%.0f", g6_left("GSMI", 10))`% of one to Ginebra's, and after 20 days the figures are `r sprintf("%.0f", g6_left("EMI", 20))`% and `r sprintf("%.0f", g6_left("GSMI", 20))`%. By the 40th day, Ginebra's shock has all but vanished, while `r sprintf("%.0f", g6_left("EMI", 40))`% of Emperador's is still there. A difference in daily persistence that looks modest therefore compounds into a large one over a few weeks. {{tbl:next}} restates this as the number of trading days until half, three quarters and 90% of a shock have faded.
 
 ```{r compare-shock-fade-table}
 fade_info |>
@@ -175,19 +240,19 @@ fade_info |>
             align = c("l", "r", "r", "r"), full_width = TRUE)
 ```
 
-The results in Table 57 indicates that EMI consistently takes approximately 2.4 times longer than GSMI to dissipate short-run volatility shocks across all evaluated thresholds. Specifically, the time required for shocks to decline by 50%, 75%, and 90% is 12.6, 25.3, and 42.0 trading days for EMI, compared with 5.2, 10.5, and 17.4 trading days for GSMI, respectively. Notably, when 90% of GSMI's initial volatility shock has dissipated after 17.4 trading days, approximately 38% of EMI's initial shock remains, indicating a considerably slower adjustment process. Consequently, the model-implied decay pattern suggests that GSMI's volatility spikes largely dissipate within three to four weeks, whereas EMI's elevated volatility may persist for approximately two months. From a risk management perspective, EMI's volatility forecasts are therefore expected to normalize more gradually following market shocks, while GSMI's forecasts adjust more rapidly.
+Because each shock fades at a constant rate, Emperador needs about `r g6_dec(g6_times, 1)` times as long as Ginebra at every threshold. Ginebra's shocks are 90% gone after `r g6_dec(g6_days("GSMI", 0.9), 1)` trading days, which is less than a month, whereas Emperador's need `r g6_dec(g6_days("EMI", 0.9), 1)`, or about two months. For risk management, this means that limits tightened after a turbulent day can be relaxed sooner for Ginebra and should stay tight for longer for Emperador.
 
 ## Forecast Volatility Comparison
 
-<!-- Case brief IV.A: compare forecast volatility. -->
+### Side by Side Check
 
-Following the comparison of historical volatility behaviour, this subsection examines the projected volatility of EMI and GSMI over the subsequent 30 trading days, using December 29, 2025, as the forecast origin. The analysis compares their forecast volatility levels, associated uncertainty ranges, historical percentile positions, and Value-at-Risk (VaR) estimates across one-day and 30-day horizons. Table 58 presents the comparative forecast results, while Figure 28 illustrates the evolution of forecast volatility and its associated prediction bands throughout the forecast horizon. Finally, Figure 29 compares the forecast estimates with the volatility realized over the first 30 trading days of 2026 to assess how the models' projections correspond with subsequent market conditions.
+The third comparison looks ahead. {{tbl:next}} sets the two forecasts made on 29 December 2025 beside their uncertainty, their place in each company's own history and the value at risk they imply.
 
 ```{r compare-forecast-table}
 ctx <- function(tk, column) context[[column]][context$ticker == tk]
 forecast_compare <- tibble(measure = c(
-  "Next-day forecast volatility (annualised, %)", "30-day forecast volatility (annualised, %)",
-  "Likely range of what is realised, 5th to 95th percentile (%)", "Typical 30-day volatility, 2016-2025 (median, %)",
+  "Next-day forecast volatility (annualized, %)", "30-day forecast volatility (annualized, %)",
+  "Likely range of what is realized, 5th to 95th percentile (%)", "Typical 30-day volatility, 2016-2025 (median, %)",
   "Forecast's percentile among past 30-day volatilities", "Next-day value at risk, 5% / 1% (%)",
   "30-day value at risk, 5% / 1% (%)"))
 for (tk in tickers) {
@@ -198,13 +263,30 @@ for (tk in tickers) {
     sprintf("%.2f / %.2f", ctx(tk, "var5_30"), ctx(tk, "var1_30")))
 }
 forecast_compare |>
-  fit_kable(caption = "30-trading-day volatility forecasts of the two companies from 29 December 2025",
+  fit_kable(caption = "30-trading-day volatility forecasts of the two companies from 29 December 2025 (value at risk: losses as log returns, in percent)",
             col.names = c("Measure", company_cols), align = c("l", "r", "r"), full_width = TRUE)
 ```
 
-Table 58 highlights that relatively similar volatility forecasts may reflect different historical volatility conditions for the two companies. Although both EMI and GSMI have year-end 2025 annualized volatility forecasts of approximately 19%, these forecasts occupy different positions within their respective historical distributions from 2016 to 2025. EMI's forecast is at the 61st percentile of its historical 30-day volatility levels, indicating a moderately higher-than-typical volatility condition, whereas GSMI's forecast is at the 18th percentile, suggesting a level below its historical norm. In terms of downside risk, EMI also exhibits higher Value-at-Risk (VaR) estimates, particularly at longer horizons and more extreme confidence levels. For instance, its 30-day 1% VaR stands at 15.17%, compared with 12.48% for GSMI, despite their nearly identical volatility forecasts. Since their next-day volatility forecasts are identical, the observed difference in VaR may be attributable to differences in their estimated return distributions rather than their conditional volatility levels or shock persistence. However, further examination of the distribution parameters is necessary to confirm this interpretation. Moreover, GSMI's relatively low historical percentile should not automatically be interpreted as an indication of an impending increase in volatility, as the model uses its current volatility level as the basis for its forecast.
+```{r g6-forecast-facts}
+g6_shape <- function(tk) coef(garch_fits[[tk]])[["shape"]]
+stopifnot("The two forecasts are no longer almost equal" = abs(ctx("EMI", "ann_30") - ctx("GSMI", "ann_30")) < 1,
+          "Emperador's forecast should be above its usual level and Ginebra's below" = ctx("EMI", "pct") > 50 && ctx("GSMI", "pct") < 50,
+          "Emperador no longer has the higher value at risk" =
+            all(map_lgl(c("var5_1", "var1_1", "var5_30", "var1_30"), \(v) ctx("EMI", v) > ctx("GSMI", v))),
+          "Emperador's errors no longer have the heavier tails" = g6_shape("EMI") < g6_shape("GSMI"),
+          "Ginebra no longer has the positive mean and the stronger reversal" =
+            coef(garch_fits[["GSMI"]])[["mu"]] > 0 && coef(garch_fits[["GSMI"]])[["ar1"]] < coef(garch_fits[["EMI"]])[["ar1"]])
+```
 
-```{r compare-forecast-plot, fig.width=9, fig.height=4, fig.cap="30-trading-day volatility forecasts of Emperador and Ginebra San Miguel on one scale (annualised; line: forecast; band: 5th to 95th percentile of the conditional volatility in 10,000 simulated paths)"}
+The two forecasts are almost equal, `r g6_dec(ctx("EMI", "ann_30"), 1)`% a year for Emperador and `r g6_dec(ctx("GSMI", "ann_30"), 1)`% for Ginebra over the next 30 trading days. The same figure means different things for the two, however. It is higher than `r sprintf("%.0f", ctx("EMI", "pct"))`% of Emperador's past 30-day volatilities and a little above its median of `r g6_dec(ctx("EMI", "med"), 1)`%, but higher than only `r sprintf("%.0f", ctx("GSMI", "pct"))`% of Ginebra's and far below its median of `r g6_dec(ctx("GSMI", "med"), 1)`%. Following theory, the models therefore expect Emperador to be slightly more volatile than usual in early 2026 and Ginebra calmer than usual. We remark that a low reading does not by itself mean that Ginebra's volatility is due to rise, since the component model has no fixed average to which volatility must return.
+
+Despite the nearly equal volatility, value at risk is notably higher for Emperador at both levels and horizons. The gap is small for the next day, `r g6_dec(ctx("EMI", "var1_1"), 2)`% against `r g6_dec(ctx("GSMI", "var1_1"), 2)`% at the 1% level, and wider over 30 days, `r g6_dec(ctx("EMI", "var1_30"), 2)`% against `r g6_dec(ctx("GSMI", "var1_30"), 2)`%. This is expected since several features of the models point in this direction: Emperador's error distribution has heavier tails and its shocks last longer, while Ginebra's positive average return and stronger next-day reversal both limit how far its cumulative return can be expected to fall. As a limitation, we have not measured how much each of these contributes.
+
+### Uncertainty and the 2026 Holdout
+
+{{fig:next}} places the two forecast on one scale, with the range of daily volatility across the simulated paths.
+
+```{r compare-forecast-plot, fig.width=9, fig.height=4, fig.cap="30-trading-day volatility forecasts of Emperador and Ginebra San Miguel on one scale (annualized; line: forecast; band: 5th to 95th percentile of the conditional volatility in 10,000 simulated paths)"}
 forecast_paths <- garch_forecast |>
   left_join(sim_sigma_bands, by = c("ticker", "h")) |>
   mutate(across(c(sigma, lo, hi), annualise),
@@ -219,18 +301,29 @@ ggplot(forecast_paths, aes(h, sigma, colour = series, fill = series)) +
   scale_colour_manual(values = company_colours, guide = "none") +
   scale_fill_manual(values = company_colours, guide = "none") +
   scale_x_continuous(breaks = c(1, 10, 20, 30), expand = expansion(add = 2)) +
-  labs(title = "Forecast volatility, next 30 trading days", x = "Trading days ahead", y = "Annualised volatility (%)") +
+  labs(title = "Forecast volatility, next 30 trading days", x = "Trading days ahead", y = "Annualized volatility (%)") +
   theme_report
 ```
 
-Figure 28 shows relatively stable expected volatility levels for both EMI and GSMI, with EMI declining slightly from 19.6% to 19.3% and GSMI from 19.6% to 19.0%. Both forecasts begin at 19.6% on the first day, consistent with the next-day volatility estimates reported in Table 58. Although the central forecast paths remain nearly flat, their prediction bands exhibit different patterns. For EMI, the prediction band widens rapidly and reaches its widest range around the fifth to sixth trading day, with an upper boundary of approximately 33% to 34%, before gradually narrowing. By the 30th trading day, the range decreases to approximately 6% to 24%, indicating a decline in the upper boundary of the simulated volatility outcomes. In contrast, GSMI's prediction band also widens rapidly, but its upper boundary remains relatively stable at approximately 30% to 31% throughout the forecast horizon. Its lower boundary also remains higher, resulting in a day-30 range of approximately 11% to 30%. These differences in the prediction bands should be distinguished from the short-run persistence estimates discussed previously. Although EMI exhibits greater persistence in individual volatility shocks, its simulated prediction band contracts over time, whereas GSMI's remains relatively wide. However, the prediction bands represent the dispersion of possible volatility outcomes across simulated paths rather than the decay of a single volatility shock. Therefore, their differing patterns do not necessarily contradict the half-life estimates or directly establish differences in shock persistence. Furthermore, the day-30 forecast values are relatively close to the 30-day volatility forecasts reported in Table 58, with EMI at 19.3% compared with 19.4% in the table, and GSMI at 19.0% compared with 19.2%. The slight differences may reflect the distinction between the volatility level at the end of the forecast horizon and the average volatility across the entire 30-day period. Finally, the prediction bands also reflect differences in the historical volatility distributions of the two companies. EMI's day-30 range is lower and more widely distributed toward the downside, at approximately 6% to 24%, whereas GSMI's range is positioned higher, at approximately 11% to 30%. These patterns are consistent with the historical median 30-day volatility estimates in Table 58, which are 15.5% for EMI and 30.0% for GSMI, respectively.
+```{r g6-band-facts}
+g6_band <- function(tk, day, column) forecast_paths[[column]][forecast_paths$ticker == tk & forecast_paths$h == day]
+g6_top  <- function(tk) max(forecast_paths$hi[forecast_paths$ticker == tk])
+g6_top_day <- function(tk) with(forecast_paths[forecast_paths$ticker == tk, ], h[which.max(hi)])
+stopifnot("Emperador's lower bound should be below Ginebra's on day 30" = g6_band("EMI", 30, "lo") < g6_band("GSMI", 30, "lo"),
+          "Emperador's upper bound should fall back by day 30 while Ginebra's stays level" =
+            g6_top("EMI") - g6_band("EMI", 30, "hi") > 5 && g6_top("GSMI") - g6_band("GSMI", 30, "hi") < 2)
+```
 
-```{r compare-holdout-plot, eval = holdout_available, fig.width=9, fig.height=3.2, fig.cap="Forecast and realised volatility over the first 30 trading days of 2026 (annualised, percent; bar: 5th to 95th percentile of realised volatility in 10,000 simulated paths)"}
+Visually, both forecast paths are nearly flat, easing from `r g6_dec(g6_band("EMI", 1, "sigma"), 1)`% on the first day to `r g6_dec(g6_band("EMI", 30, "sigma"), 1)`% on the 30th for Emperador and from `r g6_dec(g6_band("GSMI", 1, "sigma"), 1)`% to `r g6_dec(g6_band("GSMI", 30, "sigma"), 1)`% for Ginebra. The bands around them differ more than the paths do. On day 30, daily volatility lies between `r g6_dec(g6_band("EMI", 30, "lo"), 0)`% and `r g6_dec(g6_band("EMI", 30, "hi"), 0)`% in 90% of the simulated paths for Emperador, and between `r g6_dec(g6_band("GSMI", 30, "lo"), 0)`% and `r g6_dec(g6_band("GSMI", 30, "hi"), 0)`% for Ginebra. Emperador's upper bound peaks at `r g6_dec(g6_top("EMI"), 0)`% on day `r g6_top_day("EMI")` and then falls back, while Ginebra's stays close to `r g6_dec(g6_band("GSMI", 30, "hi"), 0)`%. The bands describe how widely the possible futures spread, which is a different question from how fast a given shock fades, so they do not contradict the half-lives above.
+
+{{fig:next}} then compares the forecasts with what happened over the first 30 trading days of 2026.
+
+```{r compare-holdout-plot, eval = holdout_available, fig.width=9, fig.height=3.2, fig.cap="Forecast and realized volatility over the first 30 trading days of 2026 (annualized, percent; bar: 5th to 95th percentile of realized volatility in 10,000 simulated paths)"}
 holdout_view <- holdout_check |>
   mutate(series = factor(company_labels[ticker], levels = rev(company_labels)))
 holdout_points <- bind_rows(
   holdout_view |> transmute(series, value = ann_30, what = "Forecast"),
-  holdout_view |> transmute(series, value = realised, what = "Realised in 2026"))
+  holdout_view |> transmute(series, value = realised, what = "Realized in 2026"))
 
 ggplot(holdout_view, aes(y = series)) +
   geom_segment(aes(x = real_lo, xend = real_hi, yend = series, colour = series), linewidth = 5, alpha = 0.3) +
@@ -238,20 +331,28 @@ ggplot(holdout_view, aes(y = series)) +
   geom_text(data = holdout_points, aes(x = value, label = sprintf("%.1f%%", value),
                                        vjust = if_else(what == "Forecast", -1.5, 2.4)), size = 3.3, colour = "grey15") +
   scale_colour_manual(values = company_colours, guide = "none") +
-  scale_shape_manual(values = c("Forecast" = 18, "Realised in 2026" = 16), name = NULL) +
+  scale_shape_manual(values = c("Forecast" = 18, "Realized in 2026" = 16), name = NULL) +
   scale_x_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.05))) +
   scale_y_discrete(expand = expansion(add = 0.7)) +
-  labs(title = "What was forecast and what happened", x = "Annualised volatility (%)", y = NULL) +
+  labs(title = "What was forecast and what happened", x = "Annualized volatility (%)", y = NULL) +
   theme_report
 ```
 
-Figure 29 illustrates the 30-day volatility forecasts generated as of December 29, 2025, against the volatility subsequently realised over the first 30 trading days of 2026 for both EMI and GSMI. The diamond markers represent the forecast values, while the dots indicate the realised volatility. Meanwhile, the vertical bars represent the 5th to 95th percentile ranges of realised volatility based on 10,000 simulated paths. Consistent with the estimates reported in Table 58, the forecast volatility stands at 19.4% for EMI and 19.2% for GSMI, with corresponding simulated ranges of approximately 5.0% to 29.5% and 7.9% to 32.6%, respectively. The realised volatility for both companies fell below their forecast levels. EMI recorded 16.4%, approximately 3 percentage points or 15% below its forecast, while GSMI recorded 9.3%, approximately 10 percentage points or 52% below its forecast. Despite these deviations, both realised values remained within their respective 5th to 95th percentile ranges, indicating that the observed outcomes were within the range of possibilities anticipated by the models. However, the positions of the realised values within these ranges differ considerably. EMI's realised volatility is relatively close to the midpoint of its simulated range, suggesting a comparatively moderate deviation from the forecast distribution. In contrast, GSMI's realised volatility is positioned near the lower boundary of its range, approximately 1.4 percentage points above the 5th percentile, indicating a substantially quieter outcome than anticipated. Furthermore, GSMI's realised volatility of 9.3% is considerably lower than both its 19.2% forecast and its historical median 30-day volatility of 30.0% reported in Table 58. Although its 18th percentile historical reading already indicated relatively subdued volatility at the end of 2025, the subsequent realised outcome suggests that market conditions during the first 30 trading days of 2026 were even calmer than initially projected.
+```{r g6-holdout-facts, eval = holdout_available}
+g6_hold  <- function(tk, column) holdout_check[[column]][holdout_check$ticker == tk]
+g6_short <- function(tk) g6_hold(tk, "ann_30") - g6_hold(tk, "realised")   # points by which the outcome fell short
+stopifnot("Both outcomes should be below the forecast and inside the simulated range" =
+            all(holdout_check$realised < holdout_check$ann_30) && all(holdout_check$inside == "Yes"),
+          "Ginebra's outcome is no longer near the bottom of its range" = g6_hold("GSMI", "realised") - g6_hold("GSMI", "real_lo") < 3)
+```
+
+Both shares turned out calmer than forecast. Realized volatility was `r g6_dec(g6_hold("EMI", "realised"), 1)`% for Emperador, `r g6_dec(g6_short("EMI"), 1)` percentage points below its forecast, and `r g6_dec(g6_hold("GSMI", "realised"), 1)`% for Ginebra, `r g6_dec(g6_short("GSMI"), 1)` points below. Both outcomes lie inside the range that held 90% of the simulated outcomes, but Ginebra's is near the bottom, only `r g6_dec(g6_hold("GSMI", "realised") - g6_hold("GSMI", "real_lo"), 1)` points above its lower end. A single window of 30 days cannot show whether the forecasts are systematically too high, although the evaluation over 2025 in Section 5 pointed in the same direction.
 
 ## Shared Industry Context
 
-<!-- Case brief IV.A: relate similarities and differences to the shared industry where reasonable, without claiming causation. -->
+### Similarities and Differences
 
-This subsection examines the similarities and differences in the return and volatility behaviour of EMI and GSMI within their shared industry context. Table 59 presents the comparative rolling correlation results, while Figures 30 and 31 illustrate their respective annual volatility patterns and movements over the observation period.
+Emperador and Ginebra are both liquor producers listed on the Philippine Stock Exchange, so we might expect their shares to behave alike. {{tbl:next}} summarizes where they do and where they do not.
 
 ```{r compare-similarities-table}
 fc <- forecast_30$ann_30[match(tickers, forecast_30$ticker)]
@@ -278,13 +379,17 @@ tibble::tribble(
             col.names = c("Aspect", "Verdict", "Evidence"), align = c("l", "l", "l"), full_width = TRUE)
 ```
 
-Table 59 reveals similarities in their return and volatility model specifications, alongside differences in their short-run market behaviour. Both companies are best fitted by an ARIMA(1,0,0) return model, indicating that the same autoregressive model order adequately captures the dynamics of their daily returns. However, the estimated AR(1) coefficients differ in direction, with EMI recording a positive coefficient of 0.095 and GSMI a negative coefficient of -0.152. Assuming these are the AR(1) coefficients, EMI exhibits a relatively weak tendency toward return continuation, whereas GSMI displays a tendency toward partial reversal in daily returns.
+```{r g6-similarity-facts}
+stopifnot("The daily returns are no longer almost unrelated" = abs(co$cor_ret) < 0.1)
+```
 
-Regarding volatility modelling, both companies are fitted by the Component Standard GARCH model with Normal Inverse Gaussian errors (csGARCH-NIG), suggesting that the same model specification captures their volatility characteristics. Additionally, the asymmetry tests reported in Table 56 show no statistically significant evidence of leverage effects in either stock, indicating that negative and positive price movements of comparable magnitude do not produce significantly different volatility responses.
+With all things established, the two seem to be more alike in the form of their behavior more than in its detail. The same ARIMA order and the same volatility model describe both, neither responds differently to falls and rises, and their volatility forecasts are almost equal. Yet, they differ in the direction of the daily pattern and in how fast turbulence fades, and their daily returns are almost unrelated, with a correlation of `r g6_dec(co$cor_ret, 2)`. Sharing an industry has therefore not made the two shares move together. These data cannot tell us why they differ, and we do not attribute the differences to any one feature of either company.
 
-Despite these similarities, the companies exhibit substantially different speeds of volatility adjustment. EMI has an estimated volatility shock half-life of 12.6 trading days, compared with only 5.2 trading days for GSMI. As illustrated in Figure 27 and further quantified in Table 57, EMI therefore takes approximately 2.4 times longer to dissipate an equivalent proportion of its initial short-run volatility shock. Nevertheless, their forecast annualized 30-day volatility levels remain relatively similar at 19.4% for EMI and 19.2% for GSMI (Table 58). Finally, the correlation between their daily returns is only 0.06, indicating weak day-to-day co-movement and suggesting that their daily price movements are largely independent of one another.
+### Volatility by Year
 
-```{r compare-annual-volatility, fig.width=9, fig.height=4, fig.cap="Volatility of daily log returns in each year, 2016 to 2025 (standard deviation within the year, annualised, percent)"}
+{{fig:next}} shows how volatile each share was in each calendar year.
+
+```{r compare-annual-volatility, fig.width=9, fig.height=4, fig.cap="Volatility of daily log returns in each year, 2016 to 2025 (standard deviation within the year, annualized, percent)"}
 annual_vol <- returns |>
   group_by(ticker, year = year(date)) |>
   summarise(vol = annualise(sd(ret)), .groups = "drop") |>
@@ -299,15 +404,32 @@ ggplot(annual_vol, aes(year, vol, colour = series, shape = series)) +
   scale_shape_manual(values = setNames(c(16, 17), company_labels), name = NULL) +
   scale_x_continuous(breaks = sort(unique(annual_vol$year))) +
   scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.12))) +
-  labs(title = "Volatility by year", x = NULL, y = "Annualised volatility (%)") +
+  labs(title = "Volatility by year", x = NULL, y = "Annualized volatility (%)") +
   theme_report
 ```
 
-As shown in Figure 30, GSMI initially exhibited substantially higher annual volatility, recording 55% in 2016 and reaching a peak of 66% in 2017, compared with 28% and 19% for EMI, respectively. However, GSMI's volatility generally declined over the succeeding years, falling to 46% in 2018, 41% in 2019, and approximately 40% in both 2020 and 2021. It subsequently decreased to 28% in 2022, increased slightly to 29% in 2023, and continued declining to 21% in 2024 and 18% in 2025. In contrast, EMI's volatility followed a more variable pattern. From 2016 to 2019, it steadily declined from 28% to 12%, before increasing to 34% in 2020, 35% in 2021, and 38% in 2022. This was followed by a sharp decrease to 10% in 2023 and a slight recovery to 13% in 2024, before rebounding to 26% in 2025.
+```{r g6-annual-facts}
+g6_year <- function(tk, y) annual_vol$vol[annual_vol$ticker == tk & annual_vol$year == y]
+g6_pct  <- function(tk, y) sprintf("%.0f", g6_year(tk, y))
+g6_higher <- annual_vol |> group_by(year) |> summarise(higher = ticker[which.max(vol)], .groups = "drop")
+g6_emi_high <- map_dbl(2020:2022, \(y) g6_year("EMI", y))
+stopifnot("Ginebra was not the more volatile share in every year from 2016 to 2021" = all(g6_higher$higher[g6_higher$year <= 2021] == "GSMI"),
+          "The ranking since 2022 has changed" = identical(as.character(g6_higher$higher[g6_higher$year >= 2022]), c("EMI", "GSMI", "GSMI", "EMI")),
+          "2017 is no longer the year with the widest gap" =
+            which.max(map_dbl(2016:2025, \(y) abs(g6_year("GSMI", y) - g6_year("EMI", y)))) == 2,
+          "Ginebra's volatility no longer fell from 2017 to 2025" = g6_year("GSMI", 2025) < g6_year("GSMI", 2017),
+          "The years in which only Emperador moved sharply have changed" =
+            abs(g6_year("GSMI", 2020) - g6_year("GSMI", 2019)) < 3 && g6_year("EMI", 2020) - g6_year("EMI", 2019) > 15 &&
+            abs(g6_year("GSMI", 2023) - g6_year("GSMI", 2022)) < 3 && g6_year("EMI", 2022) - g6_year("EMI", 2023) > 20)
+```
 
-The relative volatility levels of the two companies also changed throughout the sample period. GSMI consistently recorded higher annual volatility than EMI from 2016 to 2021. However, the relationship reversed in 2022, when EMI's volatility reached 38%, compared with GSMI's 28%. GSMI regained higher volatility levels in 2023 and 2024, recording 29% and 21%, respectively, compared with EMI's 10% and 13%. By 2025, EMI once again exhibited higher volatility at 26%, while GSMI recorded 18%. The largest difference occurred in 2017, when GSMI's volatility exceeded EMI's by approximately 47 percentage points. By 2025, the difference had reversed, with EMI recording volatility approximately 8 percentage points higher than GSMI.
+Ginebra was the more volatile share in every year from 2016 to 2021, most of all in 2017, when its volatility reached `r g6_pct("GSMI", 2017)`% against `r g6_pct("EMI", 2017)`% for Emperador. It then declined almost steadily, to `r g6_pct("GSMI", 2025)`% in 2025. Emperador followed no such trend: its volatility fell from `r g6_pct("EMI", 2016)`% in 2016 to `r g6_pct("EMI", 2019)`% in 2019, stayed between `r sprintf("%.0f", min(g6_emi_high))`% and `r sprintf("%.0f", max(g6_emi_high))`% from 2020 to 2022, dropped to `r g6_pct("EMI", 2023)`% in 2023 and was back at `r g6_pct("EMI", 2025)`% by 2025. As a result, Emperador was the more volatile share in 2022 and again in 2025.
 
-The annual volatility patterns further indicate that the two companies did not consistently experience similar changes in volatility over time. For instance, EMI's volatility increased substantially in 2020, while GSMI's remained relatively stable. Similarly, EMI experienced a sharp decline in 2023, whereas GSMI's volatility changed only slightly. These contrasting movements are consistent with the weak daily-return correlation of 0.06 reported in Table 59, although the correlation measures the co-movement of daily returns rather than annual volatility levels. The 2025 annual volatility estimates of 26% for EMI and 18% for GSMI can also be considered alongside the model-based 30-day volatility forecasts reported in Table 58, which stand at 19.4% and 19.2%, respectively. The difference between these figures reflects the distinct measurement periods and approaches used in calculating historical annual volatility and model-based 30-day forecasts.
+The turbulence of the two also came at different times. Emperador's volatility jumped in 2020 while Ginebra's barely moved, and it fell sharply in 2023 while Ginebra's was again little changed. This is why a single description of risk in the industry would fit neither company well.
+
+### Co-Movement of Returns
+
+Finally, {{fig:next}} shows how the correlation between the daily returns of the two shares changed over time, measured over the previous 250 trading days, or about one year.
 
 ```{r compare-rolling-correlation, fig.width=9, fig.height=3.6, fig.cap="Correlation of the two companies' daily returns over the previous 250 trading days on which both traded (dashed line: correlation over 2016 to 2025)"}
 corr_window <- 250
@@ -327,6 +449,13 @@ ggplot(rolling_corr, aes(date, correlation)) +
   theme_report
 ```
 
-The rolling correlation between EMI and GSMI's daily returns remained consistently weak throughout the observation period, with values ranging approximately from −0.10 to 0.24. The correlation never approached 1, indicating that the two stocks did not exhibit a strong positive linear relationship in any one-year rolling window. The highest correlation levels occurred between 2018 and 2021, when the estimates generally ranged from 0.10 to 0.20 and reached a peak of approximately 0.24 in late 2020. During this period, the relationship was relatively stronger than the full-sample correlation of 0.06, although it remained weak overall.
+```{r g6-correlation-facts}
+g6_corr_peak <- rolling_corr$date[which.max(rolling_corr$correlation)]
+g6_corr_last <- tail(rolling_corr$correlation, 1)
+stopifnot("The rolling correlation is no longer weak throughout" = max(abs(rolling_corr$correlation)) < 0.3,
+          "The peak is no longer in 2020" = year(g6_corr_peak) == 2020,
+          "The correlation no longer ends 2025 below zero" = g6_corr_last < 0,
+          "The correlation is no longer weaker in the second half" = co$cor_late < co$cor_early && abs(co$cor_late) < 0.01)
+```
 
-However, the rolling correlation declined sharply in mid-2021, falling from approximately 0.20 to near zero and eventually entering negative territory. From 2022 to 2023, it fluctuated around zero, reaching a low of approximately −0.09 in late 2022 or early 2023. The correlation subsequently increased to around 0.15 in early 2024 before declining again to approximately 0.05. From 2025 onward, the relationship gradually weakened, with the correlation turning slightly negative and reaching approximately −0.05 to −0.06 by early 2026.
+The correlation was weak throughout, ranging from `r g6_dec(min(rolling_corr$correlation), 2)` to `r g6_dec(max(rolling_corr$correlation), 2)`. It was highest from 2018 to 2020, peaking on `r fmt_long(g6_corr_peak)`, fell towards zero during 2021, stayed close to zero through most of 2022 and 2023, and ended 2025 slightly below zero, at `r g6_dec(g6_corr_last, 2)`. Over the two halves of the sample as a whole, it was `r g6_dec(co$cor_early, 2)` in 2016–2020 and practically zero in 2021–2025. Even at its highest, the two shares moved largely independently of each other, which matters for anyone who holds both, a case that Section 7 considers.

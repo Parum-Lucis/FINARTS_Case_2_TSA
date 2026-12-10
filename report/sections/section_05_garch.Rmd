@@ -4,15 +4,31 @@
 set_section_colours("garch")
 ```
 
-In this section, we evaluate if the conditional variance for Emperador and Ginebra from 2016 to 2025 has been changing over time and fit a volatility forecasting model. First, we visually examine squared ARIMA residuals for clusters, and run formal ARCH tests. Second, for each firm, we estimate nine candidate GARCH-family specs with symmetric, asymmetric, and component variance structures using different error assumptions including Normal, Student-t, skewed Student-t, normal inverse Gaussian (NIG), and Johnson’s Su (JSU) errors [@bollerslev_conditionally_1987; @fernandez_bayesian_1998; @barndorff_normal_1997; @johnson_systems_1949], compare each model by looking at fit, estimated parameter values and residuals, and run each model's forecast of 30-trading day volatility beginning Dec. 29, 2025.
+```{r garch-text-helpers}
+# formatting and look-ups used in the text of this section
+g5_dec  <- function(x, d = 3) formatC(x, format = "f", digits = d)
+g5_big  <- function(x) formatC(x, format = "f", digits = 1, big.mark = ",")
+g5_p    <- function(p) if (p < 0.0001) "p < 0.0001" else paste("p =", formatC(p, format = "f", digits = 4))
+g5      <- function(tk, k, column) garch_all[[column]][garch_all$ticker == tk & as.character(garch_all$key) == k]
+g5_coef <- function(tk, k, name, column = "estimate") {
+  ct <- coef_table(garch_all$fit[[which(garch_all$ticker == tk & as.character(garch_all$key) == k)]])
+  ct[[column]][ct$term == name]
+}
+```
+
+We previously described how the two return series behave and asked how much of their direction can be predicted from the past, and the answer was very little. Moving foeward, we turn to the size of returns, which is known to be far more predictable than their direction [@mandelbrot_variation_1963; @cont_empirical_2001]. How large the next moves are likely to be is key in judging how far a holding may move over the coming weeks [@jorion_value_2007]. A model that assumed the same volatility on every day would then be too cautious in calm periods and, more dangerously, not cautious enough in turbulent ones.
+
+Fundamentally, the central idea of this section is the difference between the unconditional variance of a return, which is its average over the whole sample, and its conditional variance, which is the variance expected for tomorrow given everything observed up to today. The ARIMA models prior describe the conditional mean and treat the conditional variance as a constant. We have already seen reasons to doubt this: Section 3 showed that volatility is far from constant, and Section 4 found that the squared residuals of both models remain autocorrelated. Generalized autoregressive conditional heteroskedasticity (GARCH) models instead let the conditional variance change from day to day, as a function of the most recent shock and of its own recent level [@engle_autoregressive_1982; @bollerslev_generalized_1986]. In this way, a large surprise today raises the risk the model expects tomorrow, and a run of quiet days lowers it.
+
+We first examine the ARIMA residuals for volatility clustering and run formal ARCH tests. For each company, we then set out nine specifications of the GARCH family, which differ in their variance equation (standard, asymmetric or component) and in their error distribution: normal, Student-t, skewed Student-t, normal inverse Gaussian (NIG) or Johnson's SU (JSU) [@bollerslev_conditionally_1987; @fernandez_bayesian_1998; @barndorff_normal_1997; @johnson_systems_1949]. We compare them, select a model for each company and check it with diagnostic tests. Finally, we forecast volatility over the 30 trading days after 29 December 2025 and evaluate the forecasts against data the models did not see. In doing so, we address our second research question in Section 1, which model and error distribution best capture clustering, persistence and asymmetry, and the third, how the two forecasts compare, how uncertain they are and how well such forecasts have performed.
 
 ## ARCH Effects
 
 ### Volatility Clustering
 
-Before selecting a variance model, it is necessary to inspect the residuals from the ARIMA(1,0,0) model. One key objective in variance modeling is to identify if the shocks tend to occur in clusters, rather than randomly through the sample period. This can be accomplished by plotting the square root of the squared residuals, with a moving average of 30 trading days to help illustrate the pattern of the variance over the period.
+Before selecting a variance model, we inspect the residuals from our selected ARIMA(1,0,0) models. The residual $\hat{\varepsilon}_t$ is the part of day $t$'s return that the model could not predict. Its sign tells us whether the surprise was good or bad news, while its square measures how large the surprise was, so the squared residual is a daily, if very noisy, measure of variance.
 
-<!-- Case brief III.A: examine the returns and/or ARIMA residuals for volatility clustering. -->
+One key objective in variance modeling is to identify whether shocks tend to occur in clusters rather than at random through the sample period. If the variance were constant, large squared residuals would be spread more or less evenly across the decade. On the other hand, if instead large surprises tend to arrive together, the squared residuals bunch into episodes, and their moving average rises and falls with those episodes. {{fig:next2}} plot the squared residuals of each company, together with their 30-trading-day moving average, on a square-root scale so that the quieter periods remain visible.
 
 ```{r garch-setup}
 # Inputs from Section 4: the residuals of the selected ARIMA models (arima_resid), their orders and constants.
@@ -29,8 +45,6 @@ arch_lm <- function(e, q) {
 arch_lags <- lb_lags                                    # 5, 10 and 20, as in Section 4
 annualise <- function(daily) daily * sqrt(ann_days)     # daily standard deviation to annualised (Section 3)
 ```
-
-Figure 15 provides the square root of the squared ARIMA(1,0,0) residuals for Emperador for the sample period of 2016 to 2025, and Figure 15 displays the plot with a range up to 400. In Figure 15, the dashed line represents the two day PSE suspension, March 17, 2020 and March 18, 2020. Across the ten years shown in Figure 15, the chart clearly displays Emperador with many small bursts of variance and stretches of quiet trading, interrupted by longer intervals with periods of large, higher variance. {{fig:next2}} As seen in early 2020, and the periods around 2021-2022 and early 2025, larger shocks are preceded and followed by shocks of larger size, suggesting a conditional variance. As shocks are likely to be followed by larger shocks rather than tapering off, Engle's GARCH specification is the correct model to capture Emperador's volatility [@engle_autoregressive_1982].
 
 ```{r garch-clustering, fig.width=9, fig.height=3.8, fig.cap=c("Emperador (EMI): squared residuals of the selected ARIMA model, 2016 to 2025, with their 30-trading-day moving average (square-root scale; dashed line: PSE trading suspension of 17 and 18 March 2020)", "Ginebra San Miguel (GSMI): squared residuals of the selected ARIMA model, 2016 to 2025, with their 30-trading-day moving average (square-root scale; dashed line: PSE trading suspension of 17 and 18 March 2020)")}
 for (tk in tickers) {
@@ -53,11 +67,23 @@ for (tk in tickers) {
 }
 ```
 
-In Figure 16, the square root of the squared ARIMA(1,0,0) residuals is plotted for Ginebra San Miguel, with a moving average of 30 trading days and a vertical range of 1,600. Again, the two day trading suspension, March 17 and March 18, 2020, is noted by the dashed line. Figure 16 captures the large upward movement of the 30 trading day moving average in the late months of 2017, with later periods clearly showing large shocks rather than individual one-day bursts. In practical terms, Ginebra San Miguel has alternating periods of higher volatility and stability, suggesting higher return variance can persist.
+```{r garch-cluster-facts}
+g5_cluster <- arima_resid |>
+  group_by(ticker) |>
+  arrange(date, .by_group = TRUE) |>
+  mutate(avg30 = zoo::rollapplyr(resid^2, window_days, mean, fill = NA)) |>
+  ungroup()
+g5_peak <- function(tk) { x <- filter(g5_cluster, ticker == tk); x$date[which.max(x$avg30)] }
+# The text names the periods of the main clusters; stop if the peaks move.
+stopifnot("The volatility clusters no longer match the text of Section 5" =
+            year(g5_peak("EMI")) == 2020 && year(g5_peak("GSMI")) == 2017)
+```
+
+In both figures, it is shown the large residuals tend to be followed by large residuals, and small ones by small ones. For Emperador, quiet years such as 2019 and 2023 alternate with turbulent ones from 2020 to 2022 and again in early 2025, and the moving average reaches its highest point on `r fmt_long(g5_peak("EMI"))`, shortly after the March 2020 suspension. Ginebra's largest cluster comes earlier, peaking on `r fmt_long(g5_peak("GSMI"))`, and its residuals are generally calmer in the later years. We note that this is the volatility clustering that GARCH models are designed to capture [@engle_autoregressive_1982; @bollerslev_generalized_1986].
+
+The size of these swings is interestingly considerable. Measured by calendar year, the standard deviation of Emperador's residuals ranged from `r g5_dec(resid_dist$sd_low[resid_dist$ticker == "EMI"], 2)`% in `r resid_dist$year_low[resid_dist$ticker == "EMI"]` to `r g5_dec(resid_dist$sd_high[resid_dist$ticker == "EMI"], 2)`% in `r resid_dist$year_high[resid_dist$ticker == "EMI"]`, and Ginebra's from `r g5_dec(resid_dist$sd_low[resid_dist$ticker == "GSMI"], 2)`% in `r resid_dist$year_low[resid_dist$ticker == "GSMI"]` to `r g5_dec(resid_dist$sd_high[resid_dist$ticker == "GSMI"], 2)`% in `r resid_dist$year_high[resid_dist$ticker == "GSMI"]`. In fact, this suggests a single constant variance would describe neither the calmest nor the most turbulent of these years. The two companies also had their most turbulent years at different times, and Ginebra's came early in the sample, when its shares still traded thinly. Together with the weak co-movement found in Section 3, this is why we model each series on its own.
 
 ### ARCH-LM Test
-
-<!-- Case brief III.A: state the null hypothesis, report the result, and say whether it supports modelling conditional variance. -->
 
 ```{r garch-arch-lm}
 arch_tests <- map_dfr(tickers, \(tk) map_dfr(arch_lags, \(q) arch_lm(resid_of(tk), q)) |> mutate(ticker = tk, .before = 1)) |>
@@ -67,7 +93,13 @@ arch_tests <- map_dfr(tickers, \(tk) map_dfr(arch_lags, \(q) arch_lm(resid_of(tk
 stopifnot("The ARCH-LM test no longer rejects for the ARIMA residuals" = all(arch_tests$p < alpha))
 ```
 
-To evaluate if the squared residuals from each company’s ARIMA(1,0,0) model exhibit conditional heteroskedasticity, we perform the Lagrange Multiplier test for ARCH effects [abraham_kurian_2025]. {{tbl:next}} The test assesses the null hypothesis that no ARCH effects are present against an alternative that assumes such effects exist at lags 5, 10, and 20, at the 5% significance level [adegboyo_sarwar_2025]. Table 35 shows the results.
+A chart can visually suggest clustering, but it cannot tell us whether the pattern is stronger than chance would produce. We test for it formally with the Lagrange multiplier test for ARCH effects [@engle_autoregressive_1982], which regresses each squared residual on its previous $q$ values:
+
+$$
+\hat{\varepsilon}_t^2 = a_0 + a_1\,\hat{\varepsilon}_{t-1}^2 + \dots + a_q\,\hat{\varepsilon}_{t-q}^2 + u_t
+$$
+
+In this statistical test, the null hypothesis is that there are no ARCH effects up to lag $q$, that is, $a_1 = \dots = a_q = 0$, so that the variance does not depend on past squared residuals, and the alternative is that it does. The test statistic is the number of observations multiplied by the $R^2$ of this regression, which under the null hypothesis follows a chi-squared distribution with $q$ degrees of freedom. A large value means that knowing the size of recent surprises helps to predict the size of the next one. We use $q$ = 5, 10 and 20, which correspond to about one week, two weeks and one month of trading and match the lags of the Ljung-Box tests in Section 4. {{tbl:next}} reports the results.
 
 ```{r garch-arch-lm-table}
 arch_tests |>
@@ -77,7 +109,19 @@ arch_tests |>
             align = c("l", "r", "r", "r", "r", "l"), rule_after = length(arch_lags), full_width = TRUE)
 ```
 
-The test results are reported in Table 35. This table displays the LM statistics, along with the degrees of freedom and p-values for Emperador and Ginebra San Miguel at the three different lags of 5, 10, and 20. For Emperador, the LM statistic takes the values 73.17, 183.97, and 191.74 at the lags 5, 10, and 20 respectively. In Ginebra San Miguel's case, the corresponding values for the test are 303.53, 306.35, and 315.84. In both instances, and at all the three lags, the test gives a p-value of less than 0.0001, allowing the null hypothesis of the absence of ARCH effects at the 5% significance level to be rejected
+```{r garch-arch-facts}
+g5_arch <- function(tk, L) arch_tests$stat[arch_tests$ticker == tk & arch_tests$lag == L]
+stopifnot("The ARCH-LM p-values are no longer all below 0.0001" = all(arch_tests$p < 0.0001))
+```
+
+As tabulated, the test rejects the null hypothesis at every lag for both companies (p < 0.0001). At 5 lags, the statistic is `r g5_dec(g5_arch("EMI", 5), 2)` for Emperador and `r g5_dec(g5_arch("GSMI", 5), 2)` for Ginebra, against a 5% critical value of `r g5_dec(qchisq(1 - alpha, 5), 2)`. The variance of both series therefore depends on its own past, which justifies modeling the conditional variance.
+
+```{r garch-arch-strength}
+# share of the variation of a squared residual explained by the previous q, recovered from LM = n R^2
+g5_r2 <- function(tk, q) 100 * g5_arch(tk, q) / (length(resid_of(tk)) - q)
+```
+
+The statistics also tell us how strong the effect is. Dividing each by the number of observations recovers the $R^2$ of the regression: the last five squared residuals explain about `r g5_dec(g5_r2("EMI", 5), 1)`% of the variation in the next one for Emperador and `r g5_dec(g5_r2("GSMI", 5), 1)`% for Ginebra, and with twenty lags the shares are `r g5_dec(g5_r2("EMI", 20), 1)`% and `r g5_dec(g5_r2("GSMI", 20), 1)`%. These shares may look small, but a single squared return is a very noisy measure of variance, and with more than two thousand observations, they lie far beyond what chance would produce. The result confirms the preliminary evidence of Section 4, where the Ljung-Box tests rejected for the squared residuals, and it rejects the part of our second hypothesis that holds the conditional variance to be constant.
 
 ## Model Specifications
 
@@ -90,7 +134,7 @@ stopifnot("The GARCH mean equation no longer matches the selected ARIMA models" 
             !arima_mean[["EMI"]] && arima_mean[["GSMI"]])
 ```
 
-For both companies’ stocks, the specifications from Section 4 are linked with the mean specifications for each stock and are joined to variance specifications. Emperador follows $r_t = \phi_1 r_{t-1} + \varepsilon_t$, while Ginebra San Miguel follows $r_t - \mu = \phi_1(r_{t-1} - \mu) + \varepsilon_t$, with innovations defined as $\varepsilon_t = \sigma_t z_t$.
+Viewing it at structurally, a model of the GARCH family has three parts. The mean equation describes the expected return, the variance equation describes how the conditional variance moves from one day to the next, and the error distribution describes the shape of the standardized shock that remains once the mean and variance have been accounted for. It should be worth noting that we hold the mean equation fixed at the one selected in Section 4, an AR(1) without a constant for Emperador and with a constant for Ginebra, so that differences between our nine models come only from the way they treat volatility. The mean and variance parameters are nevertheless estimated together, so the mean coefficients can differ somewhat from those of Section 4. The innovation $\varepsilon_t$ is the product of the conditional standard deviation $\sigma_t$, which the variance equation describes, and a standardized shock $z_t$ with mean zero and unit variance:
 
 $$
 \text{EMI:}\quad r_t = \phi_1 r_{t-1} + \varepsilon_t, \qquad
@@ -98,19 +142,23 @@ $$
 \varepsilon_t = \sigma_t z_t
 $$
 
+All of our variance equations are of order (1,1), meaning that each uses one lag of the squared shock and one lag of the variance. Because the lagged variance itself depends on earlier shocks, this compact form already gives some weight to the whole past, with weights that decline as observations age. In theory, it is the order most often found adequate for daily financial returns [@bollerslev_arch_1992], and simple GARCH(1,1) models have proven hard to beat out of sample [@hansen_forecast_2005].
+
 ### sGARCH with Normal Errors
 
-With the Gaussian specification for the standard GARCH(1,1) model, $\sigma_t^2 = \omega + \alpha \varepsilon_{t-1}^2 + \beta \sigma_{t-1}^2$ for $z_t \sim N(0,1)$, where $\omega > 0$ and $\alpha, \beta \ge 0$, and $\alpha + \beta < 1$. [@bollerslev_generalized_1986]
+The starting point is the standard GARCH(1,1) model with normal errors [@bollerslev_generalized_1986]:
 
 $$
 \sigma_t^2 = \omega + \alpha\,\varepsilon_{t-1}^2 + \beta\,\sigma_{t-1}^2, \qquad z_t \sim N(0, 1), \qquad \omega > 0,\ \alpha, \beta \ge 0,\ \alpha + \beta < 1
 $$
 
-This equation defines today's variance by a base level, yesterday's squared innovation, and the variance from yesterday. If the sum $\alpha + \beta$ is less than one, there is autocorrelation in the variance process. Assuming normal errors provides a useful starting point, although both the positive and negative shocks have the same effect and it may not sufficiently account for large movements in a series.  
+Today's variance is built from three parts: a constant $\omega$, yesterday's squared innovation, weighted by $\alpha$, and yesterday's variance, weighted by $\beta$. The sum $\alpha + \beta$ measures persistence, that is, how slowly a shock to volatility fades, and it must be below one for volatility to return to a long-run level. Thus, we use this model since it is a useful benchmark. However, we also take into consideration that it treats positive and negative shocks alike, and its normal errors allow too few very large moves.
+
+With this set-up, we can read each parameter with its own direct financial reading. A large $\alpha$ means that the market reacts sharply to the latest news, so that volatility jumps after a surprise.  In contrast, a large $\beta$ means that volatility has a long memory, so that it changes only gradually. When $\alpha + \beta < 1$, the effect of a shock shrinks by the factor $\alpha + \beta$ each day and volatility returns to a long-run variance of $\omega / (1 - \alpha - \beta)$. The number of trading days needed for half of a shock to disappear, its half-life, is $\ln 0.5 / \ln(\alpha + \beta)$. Of note, we use the half-life throughout this section because it states persistence in days, which is easier to interpret than a number close to one.
 
 ### sGARCH with Standardized Student-t Errors
 
-It is common to use sGARCH(1,1) with a standardized Student-t innovation. The variance process is defined in the same way, but in this case $z_t = \sqrt{\frac{\nu - 2}{\nu}} t_\nu$ for $\nu > 2$.  It is common to add a skew parameter $\xi$ to the density of the student-t innovation for further flexibility ($\xi=1$ corresponds to the student-t distribution) [@bollerslev_conditionally_1987; @fernandez_bayesian_1998].
+Since Section 3 found tails far heavier than normal, the second model keeps the same variance equation and replaces the normal errors with standardized Student-t errors [@bollerslev_conditionally_1987]. We also estimate a skewed version, which adds a parameter $\xi$ so that the two tails can differ [@fernandez_bayesian_1998]:
 
 $$
 z_t = \sqrt{\frac{\nu - 2}{\nu}}\; t_\nu, \qquad \nu > 2, \qquad \operatorname{E}(z_t) = 0,\ \operatorname{Var}(z_t) = 1
@@ -121,11 +169,13 @@ $$
 \begin{cases} g(\xi z \mid \nu), & z < 0 \\ g(z / \xi \mid \nu), & z \ge 0 \end{cases}, \qquad \xi > 0 \ (\xi = 1 \text{: symmetric})
 $$
 
-In this specification, $\nu$ provides a simple way to vary the tail distribution while the innovation maintains a constant variance of 1. Additionally, $\xi$ accounts for asymmetric behavior in the tails to both negative and positive shocks. This variation in parameters makes sGARCH well suited for capturing extreme events, as it can adapt its tail distributions to fit the extreme values, but at the same time, it is robust to extreme noise and overreacting to normal variation.
+In this alternative modeling approach, $\nu$ controls the thickness of the tails, with smaller values allowing more extreme moves, and $\xi$ controls the skew, with $\xi = 1$ giving the symmetric Student-t. Both versions keep a variance of one, so $\sigma_t$ keeps its meaning.
+
+The motivation for these distributions is practical from what we have already established. Section 3 reported excess kurtosis above 30 for both return series, far above the zero of a normal distribution, and Section 4 found the same in the ARIMA residuals. Part of this comes from volatility clustering, which the variance equation can capture, but part may remain in the shocks themselves. Hence, a model with normal errors would then treat a very large move as nearly impossible and would understate the chance of large losses. With the Student-t distribution, we allow for such moves by placing more probability in the tails. Its fourth moment exists only when $\nu > 4$, so estimates near 3 would indicate very heavy tails.
 
 ### Asymmetric GARCH (eGARCH or GJR-GARCH)
 
-In the GJR-GARCH equation, $\sigma_t^2 = \omega + (\alpha + \gamma I_{\{\varepsilon_{t-1} < 0\}}) \varepsilon_{t-1}^2 + \beta \sigma_{t-1}^2$, todays conditional variance pulls together a few pieces. There is a baseline $\omega$. There is the lagged squared shock, $\varepsilon_{t-1}^2$ and the lagged variance, $\sigma_{t-1}^2$. And there is an indicator, $I_{\{\varepsilon_{t-1} < 0\}}$, which is 1 when $\varepsilon_{t-1} < 0$ and 0 otherwise [glosten_et_al_1993]. In the eGARCH equation, ln $\ln \sigma_t^2 = \omega + \alpha z_{t-1} + \gamma (\vert{}z_{t-1}\vert{} - \operatorname{E}\vert{}z_{t-1}\vert{}) + \beta \ln \sigma_{t-1}^2$, the log conditional variance moves forward through standardized innovations, $z_{t-1}$. It also moves through the centered shock magnitude, $\vert{}z_{t-1}\vert{} - \operatorname{E}\vert{}z_{t-1}\vert{}$, and the lagged log variance, which gets weight $\beta$. [@glosten_relation_1993; @nelson_conditional_1991].
+Bad news may raise volatility more than good news of the same size. We allow for this with two asymmetric models, GJR-GARCH [@glosten_relation_1993] and exponential GARCH, or eGARCH [@nelson_conditional_1991]:
 
 $$
 \text{GJR-GARCH:}\quad \sigma_t^2 = \omega + \left(\alpha + \gamma\, I_{\{\varepsilon_{t-1} < 0\}}\right) \varepsilon_{t-1}^2 + \beta\,\sigma_{t-1}^2
@@ -135,34 +185,34 @@ $$
 \text{eGARCH:}\quad \ln \sigma_t^2 = \omega + \alpha\, z_{t-1} + \gamma \left(|z_{t-1}| - \operatorname{E}|z_{t-1}|\right) + \beta \ln \sigma_{t-1}^2
 $$
 
-This setup picks up both sign and size effects in return volatility. Symmetric specifications treat those two things the same for negative shocks. In GJR-GARCH, a positive $\gamma$ means negative innovations add impact to next-period variance beyond $\alpha$. In eGARCH, by contrast, modeling $\ln \sigma_t^2$ lets $\alpha$ pick up shock-sign effects and $\gamma$ pick up shock-size effects. It does this without needing sign restrictions on the variance parameters.
+In GJR-GARCH, the indicator $I_{\{\varepsilon_{t-1} < 0\}}$ equals one after a negative shock, so a positive $\gamma$ means that falls raise next-day variance by more than rises do. The eGARCH model describes the logarithm of the variance, which keeps the variance positive without restrictions on the parameters. There, $\alpha$ captures the effect of the sign of a shock and $\gamma$ the effect of its size.
+
+The idea behind both models is called the leverage effect. When a share price falls, a firm's debt becomes larger relative to the market value of its equity, which makes the shares riskier, and investors may also react more strongly to losses than to gains. Either way, it would mean that volatility after a fall exceeds volatility after a rise of the same size. Section 3 already offered a first look and found little sign of this for either company, and our second hypothesis in Section 1 expected any asymmetry to be modest for a consumer-staples share. We formally test such expectation formally with these two models.
 
 ### Component GARCH
 
-<!-- Added beyond the brief's list: the sGARCH and GJR fits reach the stationarity limit (persistence 0.999), and the component model separates a slowly moving long-run level from short-lived deviations around it. -->
-
-Within the GARCH specification, the conditional variance is broken down into $\sigma_t^2 = q_t + \alpha(\varepsilon_{t-1}^2 - q_{t-1}) + \beta(\sigma_{t-1}^2 - q_{t-1})$, while the long‑run trend component follows $q_t = \omega + \rho q_{t-1} + \phi(\varepsilon_{t-1}^2 - \sigma_{t-1}^2)$.  $q_t$ stands for the permanent volatility component driven by the baseline level $\omega$, persistence $\rho$ and the shock‑variance gaps $\varepsilon_{t-1}^2 - \sigma_{t-1}^2$. $\sigma_t^2 - q_t$ captures the transitory component around that moving trend. [@engle_longrun_1999; @lamoureux_persistence_1990].
+We add a component GARCH model, which splits the variance into a slowly moving long-run level $q_t$ and a short-lived deviation around it [@engle_longrun_1999]:
 
 $$
 \sigma_t^2 = q_t + \alpha \left(\varepsilon_{t-1}^2 - q_{t-1}\right) + \beta \left(\sigma_{t-1}^2 - q_{t-1}\right), \qquad
 q_t = \omega + \rho\, q_{t-1} + \phi \left(\varepsilon_{t-1}^2 - \sigma_{t-1}^2\right)
 $$
 
-This design separates slow‑moving shifts in risk from short‑lived volatility fluctuations instead of forcing all persistence into a single decay rate. In particular, $\rho$ controls how long shifts in the underlying trend remain, while $\alpha$ and $\beta$ determine how quickly transitory deviations around that trend build up and decay.
+The long-run persistence $\rho$ governs how long a change in the level $q_t$ lasts, and $\phi$ how strongly new shocks move it. This $\phi$ belongs to the variance equation and is not the autoregressive coefficient $\phi_1$ of the mean equation. The parameters $\alpha$ and $\beta$ govern how quickly a deviation $\sigma_t^2 - q_t$ builds up and dies away. Separating the two matters when a single persistence parameter would otherwise have to describe both temporary spikes and lasting shifts [@lamoureux_persistence_1990].
 
-<!-- Added: two further error distributions for the component model, heavy-tailed like the Student-t but with all moments finite. -->
+One way to picture the model is as a tide with waves on top of it. The tide, $q_t$, is the underlying level of risk, which drifts over months or years as the company and its market change. The waves, $\sigma_t^2 - q_t$, are the bursts that follow individual news days and die away within weeks. A standard GARCH model has only one speed of adjustment, so if the underlying level has shifted during the sample, it can describe the shift only by making every shock very persistent. This is the situation in which estimates of $\alpha + \beta$ are pushed towards one [@lamoureux_persistence_1990], and as we find below, it arises for both of our companies.
 
-To model heavy‑tailed innovations with all finite moments for the component specification, standardized errors $z_t$ are selected from either an Inverse Gaussian or a Johnson’s $SU$ distribution [@barndorff_normal_1997]. In the equation $\zeta$ and $\varrho$ shape the Normal Inverse Gaussian distribution. The parameters $\nu$ and $\tau$ control the Johnson’s $SU$ distribution [@johnson_systems_1949]. Both distributions have zero mean, unit variance and finite moments for every order $k$. This choice captures heavy‑tailed return shocks more flexibly than thin‑tailed alternatives. It also keeps every moment well‑behaved. By letting tail weight and asymmetry adjust without causing moments to blow up, the model handles sharp return spikes more reliably during volatile stretches.
+For the component model, we also consider two further error distributions, the normal inverse Gaussian [@barndorff_normal_1997] and Johnson's SU [@johnson_systems_1949]. Both allow heavy tails and skewness, and unlike a Student-t with few degrees of freedom, all of their moments are finite:
 
 $$
 z_t \sim \text{NIG}(\zeta, \varrho) \quad \text{or} \quad z_t \sim \text{JSU}(\nu, \tau), \qquad \operatorname{E}(z_t) = 0,\ \operatorname{Var}(z_t) = 1,\ \operatorname{E}|z_t|^k < \infty \text{ for all } k
 $$
 
+Finite moments matter once we simulate the future, as we do to measure the uncertainty of our forecasts. Under a Student-t distribution with degrees of freedom close to 3, the kurtosis is infinite, so averages taken over simulated paths can be dominated by a handful of extreme draws. The NIG and JSU distributions keep heavy tails while avoiding this problem. In total, we therefore estimate nine specifications for each company: the standard GARCH model with normal, Student-t and skewed Student-t errors; GJR-GARCH and eGARCH with Student-t errors; and the component model with Student-t, skewed Student-t, NIG and JSU errors. We look into these in the next subsections.
+
 ## Model Comparison and Selection
 
 ### Information Criteria and Convergence
-
-<!-- Case brief III.B: compare information criteria, convergence and diagnostic evidence. -->
 
 ```{r garch-fit}
 # Nine specifications per company, each (1,1) in the variance with the AR(1) mean of Section 4, estimated by maximum
@@ -233,7 +283,15 @@ garch_all <- garch_all |>
 stopifnot("A GARCH model did not converge" = all(garch_all$converged))
 ```
 
-To find a conditional variance specification for Emperador and Ginebra San Miguel, we estimated nine different GARCH models by maximum likelihood. These models used error distributions, asymmetry structures and volatility components and we ran them with the rugarch package [@galanos_rugarch_2026]. {{tbl:next}} Table 36 lists the log‑likelihoods, information criteria, convergence status and lag‑10 diagnostic test p‑values for each specification.
+We compare the models on how well they fit, whether their estimation succeeded and whether anything predictable is left over. The log-likelihood, $\ln L$, measures how probable the observed returns are under a fitted model, so a higher value indicates a better fit. Adding parameters can only raise it, however, so we use two information criteria that charge a penalty for each of the $k$ parameters estimated from $n$ observations:
+
+$$
+\text{AIC} = -2 \ln L + 2k, \qquad \text{BIC} = -2 \ln L + k \ln n
+$$
+
+We note that lower values are better. With more than 2,000 observations, $\ln n$ is close to 8, so the BIC penalizes an extra parameter about four times as heavily as the AIC does. We lean on the BIC, since it is less likely to reward complexity that adds little. Convergence means that the optimizer reached a solution, however good its likelihood appeared, as a form of verification.
+
+We estimate all nine specifications for each company by maximum likelihood via rugarch [@galanos_rugarch_2026]. {{tbl:next}} reports their log-likelihoods, information criteria, convergence and diagnostic p-values.
 
 ```{r garch-comparison-table}
 garch_all |>
@@ -247,11 +305,31 @@ garch_all |>
             header_width = 16)
 ```
 
-All nine models converged cleanly for both Emperador and Ginebra San Miguel. When we replaced the innovations in sGARCH‑N with heavy‑tailed Student‑$t$, skewed Student‑$t$, NIG and JSU distributions, the log‑likelihoods increased and the AIC and BIC fell for both Emperador and Ginebra San Miguel. For example, sGARCH‑t lowered the BIC for Emperador from 7,902.5 to 6,409.0 and for Ginebra San Miguel from 10,257.5 to 9,561.8. This shows that fat tails and sharp return moves are features of the data. Adding component specifications (csGARCH) made the fit even better than the symmetric and asymmetric benchmarks. CsGARCH‑JSU gave the BIC for Emperador (6,315.9), while csGARCH‑NIG gave the lowest BIC for Ginebra San Miguel (9,447.1). At lag 10, the Ljung‑Box tests on squared residuals and the ARCH‑LM tests produced $p$‑values above 0.74 for every model, which means that tenth‑order conditional heteroskedasticity has been captured by the set of models.
+```{r garch-comparison-facts}
+g5_heavy    <- setdiff(unique(as.character(garch_all$key)), "sGARCH-N")
+g5_best_bic <- function(tk) { x <- garch_all[garch_all$ticker == tk, ]; as.character(x$key[which.min(x$bic)]) }
+g5_min_diag <- min(c(garch_all$lb_z2, garch_all$arch_p))
+stopifnot("The model comparison no longer matches the text of Section 5" =
+            all(garch_all$converged) && g5_min_diag > alpha &&
+            all(map_lgl(tickers, \(tk) all(map_dbl(g5_heavy, \(k) g5(tk, k, "bic")) < g5(tk, "sGARCH-N", "bic")))))
+```
+
+As summarized, all nine models converge for both companies. The largest improvement comes from the error distribution. Replacing the normal errors of the standard model with Student-t errors lowers the BIC from `r g5_big(g5("EMI", "sGARCH-N", "bic"))` to `r g5_big(g5("EMI", "sGARCH-t", "bic"))` for Emperador and from `r g5_big(g5("GSMI", "sGARCH-N", "bic"))` to `r g5_big(g5("GSMI", "sGARCH-t", "bic"))` for Ginebra, and every heavy-tailed specification does better than the normal one. Moreover, the component models improve the fit further. The lowest BIC belongs to `r g5_best_bic("EMI")` for Emperador (`r g5_big(g5("EMI", g5_best_bic("EMI"), "bic"))`) and to `r g5_best_bic("GSMI")` for Ginebra (`r g5_big(g5("GSMI", g5_best_bic("GSMI"), "bic"))`). At lag 10, neither the Ljung-Box test on the squared standardized residuals nor the ARCH-LM test rejects for any model (all p-values above `r g5_dec(floor(100 * g5_min_diag) / 100, 2)`), so all nine remove the volatility clustering. The diagnostics alone therefore cannot choose between them.
+
+```{r garch-x-comparison-facts}
+g5_gain <- function(tk, from, to) g5(tk, from, "bic") - g5(tk, to, "bic")   # positive: `to` has the lower BIC
+g5_lr_t <- function(tk) 2 * (g5(tk, "sGARCH-t", "loglik") - g5(tk, "sGARCH-N", "loglik"))
+stopifnot("The component structure no longer lowers the BIC of the Student-t model" =
+            all(map_lgl(tickers, \(tk) g5_gain(tk, "sGARCH-t", "csGARCH-t") > 0)),
+          "The gain from the error distribution is no longer the largest" =
+            all(map_lgl(tickers, \(tk) g5_gain(tk, "sGARCH-N", "sGARCH-t") > g5_gain(tk, "sGARCH-t", "csGARCH-t"))),
+          "Skewness no longer matters little" =
+            all(map_lgl(tickers, \(tk) abs(g5_gain(tk, "sGARCH-t", "sGARCH-skew-t")) < 0.2 * g5_gain(tk, "sGARCH-t", "csGARCH-t"))))
+```
+
+The size of these gaps shows what matters most for these shares. Moving from normal to Student-t errors adds a single parameter, yet the likelihood-ratio statistic for it is `r g5_big(g5_lr_t("EMI"))` for Emperador and `r g5_big(g5_lr_t("GSMI"))` for Ginebra, against a 5% critical value of `r g5_dec(qchisq(1 - alpha, 1), 2)`. Normal errors are therefore rejected beyond any reasonable doubt. The two-component variance equation brings a further but much smaller gain: with Student-t errors in both, it lowers the BIC by `r g5_dec(g5_gain("EMI", "sGARCH-t", "csGARCH-t"), 1)` for Emperador and `r g5_dec(g5_gain("GSMI", "sGARCH-t", "csGARCH-t"), 1)` for Ginebra, despite its two additional parameters. Skewness, by contrast, adds very little, as allowing for it in the standard model changes the BIC by only a few points. In order of importance, then, these shares call first for heavy tails, second for a variance with more than one speed of adjustment, and only distantly for skewness.
 
 ### Parameter Estimates and Significance
-
-<!-- Case brief III.B: compare parameter significance and interpret the relevant parameters. -->
 
 ```{r garch-parameters}
 parameter_labels <- c(mu = "Mean (mu)", ar1 = "AR, lag 1", omega = "omega", alpha1 = "alpha (eGARCH: sign effect)",
@@ -278,7 +356,7 @@ parameter_table <- function(tk) {
 }
 ```
 
-Moving forward, we examined the parameter estimates. Information‑matrix p‑values across all nine specifications, which are shown in Table 37 for Emperador and Table 38 for Ginebra San Miguel.
+We next look at the individual parameters. {{tbl:next2}} report the estimates of all nine models for each company, with p-values based on conventional standard errors.
 
 ```{r garch-parameter-tables}
 parameter_kable <- function(tk) {
@@ -291,13 +369,43 @@ parameter_kable("EMI")
 parameter_kable("GSMI")
 ```
 
-Across the fitted models, we find that short‑run GARCH terms are statistically significant at the 5 % level where applicable. This confirms that day‑to‑day volatility clustering is active. The long‑run component persistence parameter is estimated at 1.0000 with a $p$‑value than 0.0001 under information‑matrix standard errors for both stocks. This points to an evolving baseline variance component. For Ginebra San Miguel, the mean and AR(1) parameters stay significant at the 5% level across the component specifications. This is consistent with short‑run return autocorrelation and drift. In contrast, for Emperador the AR(1) term is statistically insignificant with a $p$‑value than 0.05 across all nine models. 
+```{r garch-parameter-facts}
+g5_component <- unique(as.character(garch_all$key[garch_all$component]))
+g5_emi_ar    <- map_dbl(unique(as.character(garch_all$key)), \(k) g5_coef("EMI", k, "ar1"))
+g5_emi_ar_p  <- map_dbl(unique(as.character(garch_all$key)), \(k) g5_coef("EMI", k, "ar1", "p"))
+g5_mu_sig    <- sum(map_dbl(g5_component, \(k) g5_coef("GSMI", k, "mu", "p")) < alpha)
+stopifnot("The parameter estimates no longer match the text of Section 5" =
+            all(map_lgl(tickers, \(tk) all(map_lgl(g5_component, \(k)
+              g5_coef(tk, k, "alpha1", "p") < alpha && g5_coef(tk, k, "beta1", "p") < alpha && g5_coef(tk, k, "eta11", "p") < alpha)))) &&
+            all(map_dbl(g5_component, \(k) g5_coef("GSMI", k, "ar1", "p")) < alpha) &&
+            all(map_dbl(g5_component, \(k) g5_coef("GSMI", k, "ar1")) < 0) &&
+            g5_coef("GSMI", "sGARCH-t", "alpha1", "p") >= alpha && g5_coef("GSMI", "GJR-t", "alpha1", "p") >= alpha &&
+            all(g5_emi_ar < 0) && sum(g5_emi_ar_p < alpha) <= 2)
+```
 
-Asymmetry parameters are mostly weak or insignificant under information‑matrix inference. The gamma parameter in the GJR‑t model is insignificant for both Emperador ($p$=0.7933) and Ginebra San Miguel ($p$=0.6904). The eGARCH‑t model gives a significant alpha of –0.1418 ($p$=0.0302) for Emperador, but only –0.0037 ($p$=0.9307) for Ginebra San Miguel. Taken together, these results show that both stocks display clear volatility clustering and a persistent long‑run variance component. However, return predictability is more prominent for Ginebra San Miguel and leverage effects are not a driver across specifications.
+In the component models, the short-run parameters $\alpha$ and $\beta$ and the long-run persistence $\rho$ are significant at the 5% level for both companies, with $\rho$ estimated at about 1. In the single-component models, the evidence for Ginebra is weaker, as the coefficient $\alpha$ on the last squared shock is not significant in the sGARCH-t (`r g5_p(g5_coef("GSMI", "sGARCH-t", "alpha1", "p"))`) or GJR-t models. The mean equation also differs between the companies. Ginebra's AR(1) coefficient remains negative and significant in every component model, and its constant is significant in `r g5_mu_sig` of the `r length(g5_component)`. Emperador's AR(1) coefficient, which was positive in Section 4, turns slightly negative once the variance is modeled and is significant at the 5% level in only `r c("none", "one", "two")[sum(g5_emi_ar_p < alpha) + 1]` of the nine models.
+
+```{r garch-x-parameter-facts}
+g5_cs <- function(tk, name) coef(g5(tk, "csGARCH-NIG", "fit")[[1]])[[name]]
+stopifnot("Emperador no longer reacts more to the latest shock" = g5_cs("EMI", "alpha1") > g5_cs("GSMI", "alpha1"),
+          "The long-run level no longer moves more slowly than the short-run part" =
+            all(map_lgl(tickers, \(tk) g5_cs(tk, "eta21") < g5_cs(tk, "alpha1"))),
+          "Ginebra's AR(1) coefficient is no longer negative" = g5_cs("GSMI", "ar1") < 0)
+```
+
+To see what these numbers mean in practice, take the csGARCH-NIG estimates. Suppose that the variance had been sitting at its long-run level, and that yesterday brought a surprise whose square exceeded that level by one unit. Today's variance then sits about `r g5_dec(g5_cs("EMI", "alpha1"), 2)` units above its long-run level for Emperador and `r g5_dec(g5_cs("GSMI", "alpha1"), 2)` units for Ginebra, so Emperador's volatility reacts more sharply to fresh news. The coefficient $\beta$ then sets how much of such a gap carries into the following day, `r sprintf("%.0f", 100 * g5_cs("EMI", "beta1"))`% for Emperador and `r sprintf("%.0f", 100 * g5_cs("GSMI", "beta1"))`% for Ginebra, on top of any new surprise. The long-run level moves far less, taking up only a small fraction $\phi$ of each surprise, `r g5_dec(g5_cs("EMI", "eta21"), 3)` for Emperador and `r g5_dec(g5_cs("GSMI", "eta21"), 3)` for Ginebra.
+
+Furthermore, we can also directly the mean equation as well. Ginebra's coefficient of `r g5_dec(g5_cs("GSMI", "ar1"), 3)` means that after a day on which its return was one percentage point above average, we expect the next day's return to be about `r g5_dec(abs(g5_cs("GSMI", "ar1")), 2)` percentage points below average, a partial reversal of the kind Section 4 described.
+
+```{r garch-asymmetry-facts}
+stopifnot("The asymmetry estimates no longer match the text of Section 5" =
+            g5_coef("EMI", "GJR-t", "gamma1", "p") >= alpha && g5_coef("GSMI", "GJR-t", "gamma1", "p") >= alpha &&
+            g5_coef("EMI", "eGARCH-t", "alpha1", "p") < alpha && g5_coef("GSMI", "eGARCH-t", "alpha1", "p") >= alpha)
+```
+
+Hence, the asymmetry parameters give little support to the idea that falls raise volatility more than rises do. The GJR coefficient $\gamma$ is not significant for Emperador (`r g5_p(g5_coef("EMI", "GJR-t", "gamma1", "p"))`) or for Ginebra (`r g5_p(g5_coef("GSMI", "GJR-t", "gamma1", "p"))`). In eGARCH, the sign effect $\alpha$ is `r g5_dec(g5_coef("EMI", "eGARCH-t", "alpha1"))` for Emperador and significant on this basis (`r g5_p(g5_coef("EMI", "eGARCH-t", "alpha1", "p"))`), but close to zero for Ginebra (`r g5_p(g5_coef("GSMI", "eGARCH-t", "alpha1", "p"))`). These standard errors assume that the error distribution is correct, so we check asymmetry again with robust standard errors below.
 
 ### Volatility Persistence and Asymmetry
-
-<!-- Case brief III.B: interpret persistence and, where applicable, asymmetric responses to positive and negative shocks. -->
 
 ```{r garch-persistence}
 # Asymmetry: gamma in GJR-GARCH (extra response to negative shocks), alpha in eGARCH (sign effect); p-values from
@@ -316,7 +424,9 @@ persistence_rows <- garch_all |>
   arrange(ticker, key)
 ```
 
-Table 39 summarises short‑run volatility persistence, stationarity‑limit indicators, half‑lives, long‑run component persistence, long‑run volatility levels and quasi‑maximum‑likelihood robust asymmetry tests across all specifications. {{tbl:next}}
+Persistence describes how long today's turbulence keeps mattering. If it is low, a stormy week is soon forgotten and risk limits can return to normal within days. If it is close to one, a single large move continues to raise the forecast for months. Alternative, we check for asymmetry, which instead answers whether it matters if that move was a fall or a rise.
+
+{{tbl:next}} brings together the persistence and asymmetry of every model. It reports the short-run persistence $\alpha + \beta$, whether the estimate stops at the stationarity limit, the half-life of a shock, the long-run persistence and volatility, and the asymmetry parameters with robust p-values.
 
 ```{r garch-persistence-table}
 persistence_rows |>
@@ -327,14 +437,37 @@ persistence_rows |>
                                component ~ sprintf("%.1f (level at end of 2025)", lr_now),
                                TRUE ~ "-"),
             asym = if_else(is.na(asym_est), "-", sprintf("%.4f (%s)", asym_est, term)), asym_p = fmt_pv4(asym_p)) |>
-  fit_kable(caption = sprintf("Volatility persistence and asymmetry (persistence capped at %.3f in the estimation, where half-life and long-run volatility are not defined; for csGARCH, persistence and half-life refer to the short-run component and rho to the long-run component; volatility annualised with %.1f trading days a year; asymmetry p-values from robust standard errors)",
+  fit_kable(caption = sprintf("Volatility persistence and asymmetry (persistence capped at %.3f in the estimation, where half-life and long-run volatility are not defined; for csGARCH, persistence and half-life refer to the short-run component and rho to the long-run component; volatility annualized with %.1f trading days a year; asymmetry p-values from robust standard errors)",
                               stationarity_bound, ann_days),
             col.names = c("Ticker", "Model", "Persistence (alpha + beta)", "At the stationarity limit", "Half-life (days)",
-                          "Long-run persistence (rho)", "Long-run volatility (annualised, %)", "Asymmetry (parameter)", "p-value"),
+                          "Long-run persistence (rho)", "Long-run volatility (annualized, %)", "Asymmetry (parameter)", "p-value"),
             align = c("l", "l", "r", "l", "r", "r", "r", "r", "r"), rule_after = nrow(garch_models), full_width = TRUE)
 ```
 
-Every sGARCH and GJR‑t fit reaches the estimation persistence ceiling of 0.9990 for both Emperador and Ginebra San Miguel, signalling variance dynamics where single‑regime models mix temporary spikes with persistent shifts and leave half‑life and unconditional long‑run volatility undefined. By contrast, eGARCH‑t and the component models remain below the short‑run persistence cap: short‑run alpha plus beta sits around 0.9461 to 0.9577 for Emperador component specifications (a half‑life of 12.5 days under csGARCH‑NIG) and around 0.8754 to 0.8786 for Ginebra San Miguel component specifications (a half‑life of 5.2 days under csGARCH‑NIG), indicating that transitory shocks fade twice as fast for Ginebra San Miguel. Meanwhile, rho equals 1.0000 and the end‑of‑2025 long‑run volatility component hovers near 19.8% to 19.9% for Emperador and 19.2% for Ginebra San Miguel, pointing to an underlying baseline volatility regime entering 2026. {{fig:next}} Robust standard errors confirm no significant asymmetry at the 5% level for either Emperador or Ginebra San Miguel (p-values of 0.8330 and 0.1509 for Emperador; 0.9802 and 0.9358 for Ginebra San Miguel), suggesting that negative return shocks do not systematically amplify volatility beyond positive shocks of comparable size.
+```{r garch-persistence-facts}
+g5_at_limit <- c("sGARCH-N", "sGARCH-t", "sGARCH-skew-t", "GJR-t")
+g5_range    <- function(tk, column) range(garch_all[[column]][garch_all$ticker == tk & garch_all$component])
+g5_hl       <- function(tk) g5(tk, "csGARCH-NIG", "halflife")
+g5_asym     <- function(tk, k) garch_asym$asym_p[garch_asym$ticker == tk & as.character(garch_asym$key) == k]
+stopifnot("The persistence results no longer match the text of Section 5" =
+            all(garch_all$at_bound[as.character(garch_all$key) %in% g5_at_limit]) &&
+            !any(garch_all$at_bound[!as.character(garch_all$key) %in% g5_at_limit]) &&
+            all(garch_asym$asym_p >= alpha) && g5_hl("EMI") > 2 * g5_hl("GSMI"))
+```
+
+The standard and GJR models all stop at the stationarity limit of `r stationarity_bound` for both companies. Basing from number alone, this means that a shock to volatility never fades, so neither a half-life nor a long-run level can be computed. In contrast, the eGARCH and component models stay below the limit. In the component models, short-run persistence lies between `r g5_dec(g5_range("EMI", "persist")[1])` and `r g5_dec(g5_range("EMI", "persist")[2])` for Emperador and between `r g5_dec(g5_range("GSMI", "persist")[1])` and `r g5_dec(g5_range("GSMI", "persist")[2])` for Ginebra. Under csGARCH-NIG, half of a short-run shock is gone after `r g5_dec(g5_hl("EMI"), 1)` trading days for Emperador and `r g5_dec(g5_hl("GSMI"), 1)` for Ginebra, so Ginebra's volatility calms down more than twice as fast. The long-run persistence is about 1 for both, which means that the underlying level of volatility, about `r g5_dec(g5("EMI", "csGARCH-NIG", "lr_now"), 1)`% a year for Emperador and `r g5_dec(g5("GSMI", "csGARCH-NIG", "lr_now"), 1)`% for Ginebra at the end of 2025, shows no tendency to return to a fixed value.
+
+```{r garch-x-persistence-facts}
+g5_left <- function(tk, days) 100 * g5(tk, "csGARCH-NIG", "persist")^days    # % of a short-run shock still present
+stopifnot("About a third of Emperador's short-run shock no longer remains after 20 days" = abs(g5_left("EMI", 20) - 100 / 3) < 7,
+          "Ginebra's short-run shock has not largely passed after 20 days" = g5_left("GSMI", 20) < 15)
+```
+
+For someone holding these shares, the half-lives can be translated into a simple timetable. Under the selected models, we show about `r sprintf("%.0f", g5_left("EMI", 5))`% of a short-run jump in Emperador's variance is still present after one trading week and `r sprintf("%.0f", g5_left("EMI", 20))`% after about a month (20 trading days). For Ginebra, the figures are `r sprintf("%.0f", g5_left("GSMI", 5))`% and `r sprintf("%.0f", g5_left("GSMI", 20))`%. It is worthy to note that historical burst of turbulence in Ginebra has therefore largely passed within a month, while about a third of Emperador's is still being felt. We stress this applies to the short-run component only, since whatever part of a shock moves the long-run level lasts much longer.
+
+Likewise, the same results show why the standard models stop at the limit. Since we only have one speed of adjustment, the models then must describe both brief spikes and lasting changes in the level of volatility with the single sum $\alpha + \beta$, which the lasting changes pull towards one [@lamoureux_persistence_1990]. Once the component model gives those changes a parameter of their own, $\rho$, the persistence of the remaining short-run movements is clearly lower.
+
+With robust standard errors, no asymmetry parameter is significant at the 5% level. The p-values of the GJR and eGARCH parameters are `r fmt_pv4(g5_asym("EMI", "GJR-t"))` and `r fmt_pv4(g5_asym("EMI", "eGARCH-t"))` for Emperador and `r fmt_pv4(g5_asym("GSMI", "GJR-t"))` and `r fmt_pv4(g5_asym("GSMI", "eGARCH-t"))` for Ginebra, so the eGARCH result for Emperador does not survive the correction. {{fig:next}} shows how next-day variance responds to shocks of each sign and size under the Student-t models [@engle_measuring_1993].
 
 ```{r garch-news-impact, fig.width=9, fig.height=4.2, fig.cap="News impact curves of the Student-t models: increase in next-day conditional variance after a return shock of a given size, relative to a zero shock (current variance held at the model's long-run level, as in Engle and Ng, 1993)"}
 shock_grid <- seq(-10, 10, by = 0.1)                    # return shocks in percent
@@ -359,28 +492,24 @@ ggplot(news_impact, aes(shock, variance, linetype = key, colour = series)) +
   theme_report
 ```
 
-Figure 17 plots the news impact curves of the Student‑$t$ specifications following Engle and Ng, illustrating how return shocks of signs and sizes shift next‑day conditional variance relative to a zero shock [@engle_measuring_1993]. The curves reinforce the lack of pronounced asymmetry in sGARCH‑t and GJR‑t, whereas eGARCH‑t produces much steeper variance responses across shock magnitudes due to its exponential structure.
+As illustrated, the sGARCH-t and GJR-t models have almost symmetric curves, so a fall and a rise of the same size raise next-day variance by about the same amount. The eGARCH-t model responds far more sharply to large shocks, because its variance is exponential in the shock, and for Emperador it reacts more to falls than to rises. Since that difference is not significant with robust standard errors, we do not rely on it.
+
+```{r garch-x-news-facts}
+# rise in next-day variance after a 5% fall, as a multiple of the rise after a 5% gain
+g5_fall_gain <- function(tk, k) {
+  x <- filter(news_impact, ticker == tk, key == k)
+  x$variance[which.min(abs(x$shock + 5))] / x$variance[which.min(abs(x$shock - 5))]
+}
+stopifnot("The GJR-t curves are no longer close to symmetric" = all(abs(map_dbl(tickers, \(tk) g5_fall_gain(tk, "GJR-t")) - 1) < 0.2),
+          "Emperador's eGARCH-t response to a fall is no longer much larger" = g5_fall_gain("EMI", "eGARCH-t") > 1.5,
+          "Ginebra's eGARCH-t response is no longer close to symmetric" = abs(g5_fall_gain("GSMI", "eGARCH-t") - 1) < 0.2)
+```
+
+To put numbers on the curves, we further analyze and compare a 5% fall with a 5% gain. Under GJR-t, the fall raises next-day variance `r g5_dec(g5_fall_gain("EMI", "GJR-t"), 2)` times as much as the gain for Emperador and `r g5_dec(g5_fall_gain("GSMI", "GJR-t"), 2)` times as much for Ginebra, both close to the value of one that perfect symmetry would give. Under eGARCH-t, the multiples are `r g5_dec(g5_fall_gain("EMI", "eGARCH-t"), 2)` and `r g5_dec(g5_fall_gain("GSMI", "eGARCH-t"), 2)`. We observe that only one of these four figures, then, suggests that bad news matters much more than good news, and it comes from a parameter that is not significant once the standard errors allow for the error distribution being wrong. This agrees with our prior look in Section 3 and with our expectation in Section 1 that any asymmetry would be modest. For risk purposes, a large rise in either share is as much a warning of turbulence ahead as a large fall.
 
 ### Preferred Specification
 
-<!-- Case brief III.B: explain why the final model is preferred; the lowest information criterion alone is not enough. -->
-
 ```{r garch-selection}
-# Selection, checked step by step below:
-# 1. Error distribution: Student-t models fit far better than normal ones (likelihood-ratio test of sGARCH-t
-#    against sGARCH-N; the normal is the limit as nu grows, so the test is conservative).
-# 2. Asymmetry: neither asymmetric term is significant with robust standard errors, so a symmetric model is kept.
-# 3. Persistence: every sGARCH and GJR fit stops at the stationarity limit, so shocks to volatility never fade
-#    and its half-life and long-run level are not defined. The component model separates a slowly moving long-run
-#    level from short-run deviations, whose persistence is well below the limit.
-# 4. eGARCH-t also stays below the limit, but its degrees of freedom sit at rugarch's lower limit, where the error
-#    variance barely exists, so its conditional standard deviation and volatility forecasts are unreliable.
-# 5. Error distribution of the component model: NIG. Like the Student-t it has heavy tails, but all its moments are
-#    finite, whereas the Student-t with nu near 3 has no finite fourth moment, which weakens the tests on squared
-#    residuals and lets rare extreme draws dominate the variance forecast. NIG has the lowest BIC of all models for
-#    Ginebra. For Emperador JSU has a lower BIC, but NIG forecasts better in 2025 at both horizons (checked in the
-#    Robustness section), its long-run reaction is significant with robust standard errors, and its tails are less
-#    extreme; the same distribution for both companies also keeps their comparison in Section 6 like for like.
 garch_selected <- c(EMI = "csGARCH-NIG", GSMI = "csGARCH-NIG")
 
 g <- function(tk, k, column) garch_all[[column]][garch_all$ticker == tk & garch_all$key == k]
@@ -413,7 +542,7 @@ selected_garch_coefs <- map_dfr(tickers, \(tk) {
 })
 ```
 
-We chose the csGARCH-NIG model for both Emperador and Ginebra San Miguel. This choice is based on an evaluation of likelihood gains, persistence behavior, moment existence and forecast performance. We do not rely on the BIC, as suggested by [@lamoureux_persistence_1990]. {{tbl:next}} Table 40 presents the parameter estimates, including both standard errors and quasi-maximum-likelihood robust standard errors for the selected models.
+We select the component GARCH model with NIG errors, csGARCH-NIG, for both companies. Noting that the choice does not rest on an information criterion alone but on four findings. First, heavy-tailed errors fit far better than normal ones. Second, no asymmetry survives robust standard errors, so a symmetric variance equation is enough. Third, the standard and GJR models stop at the stationarity limit, whereas the component model separates lasting changes in the level of volatility from short-lived shocks. Fourth, although eGARCH also stays below the limit, its Student-t degrees of freedom (`r g5_dec(g5("EMI", "eGARCH-t", "shape"), 2)` for Emperador and `r g5_dec(g5("GSMI", "eGARCH-t", "shape"), 2)` for Ginebra) lie close to the lower bound of `r shape_lower_bound`, where the variance barely exists, which makes its volatility forecasts unreliable. {{tbl:next}} reports the estimates of the selected models.
 
 ```{r garch-selected-table}
 selected_garch_coefs |>
@@ -429,13 +558,22 @@ selected_garch_coefs |>
             rule_after = sum(selected_garch_coefs$ticker == "EMI"), full_width = TRUE)
 ```
 
-Heavy-tailed specifications clearly outperform innovations when it comes to log-likelihood and information criteria. However, neither asymmetry parameter remains significant under -maximum-likelihood robust standard errors. The sGARCH and GJR-t models. Reach the 0.9990 persistence cap, which suggests that a two-component specification is more informative. It helps short-term volatility from a slowly evolving long-run component. Although the eGARCH-t model stays below the persistence limit, its shape parameter is close to the bound—2.1208 for Emperador and 2.1939 for Ginebra San Miguel. At this point, higher moments become unstable. While csGARCH-JSU has a lower BIC than csGARCH-NIG for Emperador (6,315.9 versus 6,328.3), csGARCH-NIG has the lowest BIC for Ginebra San Miguel (9,447.1). It also preserves moments of all orders, delivers better forecast performance for Emperador in 2025 across all horizons and maintains a consistent modeling framework for both stocks.
+Among the component models, NIG errors give the lowest BIC for Ginebra (`r g5_big(g5("GSMI", "csGARCH-NIG", "bic"))`). For Emperador, JSU errors do slightly better (`r g5_big(g5("EMI", "csGARCH-JSU", "bic"))` against `r g5_big(g5("EMI", "csGARCH-NIG", "bic"))`). We nevertheless keep NIG, because it forecast Emperador's volatility better than JSU in 2025 at both the one-day and 30-day horizons, as shown at the end of this section, and because one distribution for both companies keeps the comparison in Section 6 like for like.
 
-Under standard errors reported in Table 40, the short-run alpha and beta parameters, along with the long-run rho, remain statistically significant at the 5% level for both companies. This confirms that there is short-run variance dynamics and a persistent long-run component. In contrast, the phi parameter is not significant under inference ($p = 0.6075$ for Emperador and $p = 0.4187$ for Ginebra San Miguel). This indicates that deviations from the run volatility component do not show a strong linear adjustment effect in the variance equation.
+```{r garch-selected-facts}
+g5_robust <- function(tk, name) selected_garch_coefs$rp[selected_garch_coefs$ticker == tk & selected_garch_coefs$term == name]
+stopifnot("The robust results of the selected models no longer match the text of Section 5" =
+            all(map_lgl(tickers, \(tk) all(map_dbl(c("alpha1", "beta1", "eta11"), \(t) g5_robust(tk, t)) < alpha))) &&
+            g5_robust("EMI", "eta21") < alpha && g5_robust("GSMI", "eta21") >= alpha)
+```
+
+For the selected models, we rely on robust standard errors, which remain valid even if the assumed error distribution is not exactly right. This matters here, as the goodness-of-fit tests below show that no distribution we tried describes these returns perfectly.
+
+With robust standard errors, the short-run parameters $\alpha$ and $\beta$ and the long-run persistence $\rho$ remain significant at the 5% level for both companies. Particularly, the long-run reaction $\phi$ is significant for Emperador (`r g5_p(g5_robust("EMI", "eta21"))`) but not for Ginebra (`r g5_p(g5_robust("GSMI", "eta21"))`), so for Ginebra, we cannot say with confidence how strongly new shocks move the long-run level.
+
+In plain terms, the selected model says four things about both shares. Their volatility has an underlying level that drifts only slowly. Surprising days push it away from that level for a while, and the effect fades within days to weeks. A rise and a fall of the same size move it equally. And very large daily moves are far more common than a normal distribution would allow. This answers our second research question and leads us to reject its null hypothesis of a constant conditional variance with normal errors, as we expected.
 
 ### Mean Equation under GARCH
-
-<!-- Added: whether the AR(1) mean of Section 4 is still needed once the conditional variance is modelled. -->
 
 ```{r garch-mean-test}
 # Likelihood-ratio tests of the mean equation inside the selected GARCH models: the AR(1) term and, for Ginebra, the
@@ -466,7 +604,7 @@ mean_tests <- mean_restrictions |>
 stopifnot("A restricted mean model did not converge" = all(mean_tests$converged))
 ```
 
-To see if the Section 4 mean terms are still needed once we model time-varying volatility, {{tbl:next}} Table 41 shows likelihood-ratio tests of mean specifications within the chosen csGARCH-NIG models.
+Prior ARIMA chose the mean equation before the variance was modeled, treating every day as equally informative. GARCH models instead gives less weight to days on which volatility is high, since large errors are to be expected then, so a pattern that rested on a few turbulent episodes can weaken or disappear. We therefore check whether the terms of the mean equation are still needed. A likelihood-ratio test re-estimates the model without a term and compares the two log-likelihoods. {{tbl:next}} reports these tests for the selected GARCH models, with the null hypothesis that the restricted model fits as well as the full one.
 
 ```{r garch-mean-test-table}
 mean_tests |>
@@ -478,11 +616,23 @@ mean_tests |>
             align = c("l", "l", "l", "r", "r", "r", "r", "r", "l"), rule_after = 1, full_width = TRUE)
 ```
 
-For Emperador, removing the AR(1) term drops the log-likelihood a little, from -3,133.0 to -3,134.3 (LR statistic 2.61, $p = 0.1063$). So we do not reject the restriction at the 5% level. This suggests that the first-order return autocorrelation looks weak once we account for heteroskedasticity. Still, we keep the AR(1) specification to stay consistent with the Section 4 baseline. For Ginebra San Miguel, restricting the AR(1) parameter LR statistic 35.57, $p < 0.0001$), dropping the constant alone (LR statistic 6.98, $p = 0.0082$) or removing both together (LR statistic 42.06, $p < 0.0001$) leads to strong rejection at the 5% level. This confirms that both the drift and the short-run mean dynamics still matter statistically alongside variance.
+```{r garch-mean-facts}
+g5_mean <- function(tk, which_restriction) mean_tests[mean_tests$ticker == tk & mean_tests$restriction == which_restriction, ]
+g5_lr   <- function(tk, which_restriction) {
+  x <- g5_mean(tk, which_restriction)
+  paste0("LR = ", g5_dec(x$lr, 2), ", ", g5_p(x$p))
+}
+stopifnot("The mean-equation tests no longer match the text of Section 5" =
+            g5_mean("EMI", "No AR(1) term")$p >= alpha && all(mean_tests$p[mean_tests$ticker == "GSMI"] < alpha))
+```
+
+For Emperador, we fail to reject dropping the AR(1) term (`r g5_lr("EMI", "No AR(1) term")`). This is consistent with Section 4, which found that Emperador's autocorrelation came mostly from a few episodes of very large moves: once the model lets volatility be high in those episodes, little pattern remains. We keep the term for consistency with Section 4. For Ginebra, we reject all three restrictions, whether we drop the AR(1) term (`r g5_lr("GSMI", "No AR(1) term")`), the constant (`r g5_lr("GSMI", "No constant")`) or both (`r g5_lr("GSMI", "No AR(1) term and no constant")`). Both terms therefore remain necessary.
+
+For the comparison between the two companies, the upshot is that Ginebra has a small but dependable next-day reversal, whereas for Emperador, there is no reliable pattern in the direction of returns once their changing volatility is taken into account. Whether a reversal of this size could be traded profitably is a separate question, which we already examined against trading costs earlier.
 
 ## Diagnostic Checks
 
-<!-- Case brief III.C: check standardized and squared standardized residuals for remaining serial correlation and ARCH effects. -->
+Considering a model that fits better than its rivals can still be wrong, we check whether anything predictable remains in what they leave unexplained before forecasting using the selected models. If a model is adequate, its standardized residuals should behave like independent draws from its error distribution. Autocorrelation left in these residuals would point to a fault in the mean equation, autocorrelation left in their squares to a fault in the variance equation, and a shape unlike the assumed one to a fault in the error distribution. We examine each and analyze whether the parameters stayed the same over the decade.
 
 ### Standardized Residuals
 
@@ -502,7 +652,7 @@ z_acf <- map(set_names(tickers), \(tk) {
 })
 ```
 
-Figures 18 and 19 show the residuals for the chosen csGARCH‑NIG models from 2016 to 2025. They also display the sample autocorrelation functions for both residuals and squared standardized residuals up to lag 20. {{fig:next2}} Looking at these series by eye gives a test of whether dividing daily returns by conditional volatility removes any remaining time‑varying spread and serial dependence. 
+If a GARCH model captures the changing variance, dividing each residual by its conditional standard deviation should leave a series with no remaining pattern. {{fig:next2}} plot these standardized residuals for the selected models, with the autocorrelations of the residuals and of their squares up to lag 20.
 
 ```{r garch-std-residuals, fig.width=9, fig.height=6.5, fig.cap=c("Emperador (EMI): standardized residuals of the selected GARCH model over time, and ACF of the standardized and squared standardized residuals (lags 1 to 20; dashed lines: approximate 95% band)", "Ginebra San Miguel (GSMI): standardized residuals of the selected GARCH model over time, and ACF of the standardized and squared standardized residuals (lags 1 to 20; dashed lines: approximate 95% band)")}
 for (tk in tickers) {
@@ -521,7 +671,14 @@ for (tk in tickers) {
 }
 ```
 
-Both standardized residual series remain around zero from 2016 to 2025, with spikes during big market events. This pattern shows that dividing returns by estimated volatility keeps variance stable for most of the decade. Extreme daily moves appear as isolated outliers instead of long periods of wrong scaling. Most sample autocorrelations for residuals and squared standardized residuals stay inside the 95% confidence limits. A few spikes go beyond these limits. For Emperador, the spike happens at lag 17 for residuals. For Ginebra San Miguel, spikes appear at lags 12 and 18 for residuals and at lag 14 for squared standardized residuals. Because these exceedances happen at higher lags and do not line up across neighboring lags, they look like normal sampling noise instead of a systematic problem with the model.
+```{r garch-std-facts}
+g5_spikes <- function(tk, column) { a <- z_acf[[tk]]; a$lag[abs(a[[column]]) > a$band] }
+stopifnot("The autocorrelation spikes no longer match the text of Section 5" =
+            length(g5_spikes("EMI", "Standardized residuals")) >= 1 && length(g5_spikes("EMI", "Squared standardized residuals")) == 0 &&
+            length(g5_spikes("GSMI", "Standardized residuals")) >= 1 && length(g5_spikes("GSMI", "Squared standardized residuals")) >= 1)
+```
+
+Both series move around zero throughout the decade, without the long calm and turbulent stretches seen before standardizing, although isolated extreme days remain. Almost all autocorrelations lie inside the 95% band. The exceptions are `r lag_list(g5_spikes("EMI", "Standardized residuals"))` of the residuals for Emperador, and `r lag_list(g5_spikes("GSMI", "Standardized residuals"))` of the residuals and `r lag_list(g5_spikes("GSMI", "Squared standardized residuals"))` of their squares for Ginebra. With 20 lags examined, a few such spikes are expected by chance.
 
 ### Remaining Serial Correlation and ARCH Effects
 
@@ -544,7 +701,7 @@ garch_diag <- map_dfr(tickers, \(tk) {
   mutate(decision = if_else(p < alpha, "Reject", "Do not reject"))
 ```
 
-Table 42 shows diagnostic tests on standardized residuals for the chosen csGARCH‑NIG models at lags 5, 10 and 20, plus the joint sign bias test. {{tbl:next}} Turning the checks from Figures 18 and 19 into numbers helps confirm whether linear return predictability, leftover ARCH clustering or asymmetric shock effects remain after the model is estimated.
+{{tbl:next}} tests this formally. It reports Ljung-Box tests on the standardized residuals and on their squares and ARCH-LM tests at lags 5, 10 and 20, together with the joint sign bias test of @engle_measuring_1993, which asks whether positive and negative shocks still affect volatility differently from what the model allows.
 
 ```{r garch-diagnostics-table}
 garch_diag |>
@@ -555,13 +712,20 @@ garch_diag |>
             align = c("l", "l", "r", "r", "r", "r", "l"), rule_after = sum(garch_diag$ticker == "EMI"), full_width = TRUE)
 ```
 
-At the 5% level, the tests do not reject the null that there is no remaining correlation in standardized residuals at lags 5, 10 or 20 for Emperador. The $p$-values are 0.3600, 0.6832 and 0.4784. For Ginebra San Miguel the $p$-values are 0.3132, 0.8173 and 0.4990. These results suggest that the combination of mean and variance models captures short‑to‑medium‑horizon linear dependence in standardized returns.
+```{r garch-diagnostic-facts}
+g5_diag <- function(tk, which_test) garch_diag$p[garch_diag$ticker == tk & garch_diag$test == which_test]
+g5_list <- function(p) paste0(paste(g5_dec(head(p, -1), 4), collapse = ", "), " and ", g5_dec(tail(p, 1), 4))
+g5_min_squared <- min(garch_diag$p[grepl("squared|ARCH-LM", garch_diag$test)])
+stopifnot("A diagnostic test of the selected models now rejects" = all(garch_diag$p >= alpha))
+```
 
-Likewise, Ljung‑Box tests on squared residuals and ARCH‑LM tests at lags 5, 10 and 20 do not reject the null in any window. The $p$-values range from 0.7478 to 1.0000, showing that conditional heteroskedasticity is well captured. The joint sign bias test is also insignificant for Emperador ($p = 0.6625$) and for Ginebra San Miguel ($p = 0.9063$). This means there is no remaining size‑related shock bias in standardized residuals.
+For the standardized residuals, we fail to reject the null hypothesis of no autocorrelation at any lag. At lags 5, 10 and 20, the p-values are `r g5_list(g5_diag("EMI", "Ljung-Box, standardized residuals"))` for Emperador and `r g5_list(g5_diag("GSMI", "Ljung-Box, standardized residuals"))` for Ginebra. The mean equations therefore leave no detectable linear dependence.
+
+Likewise, neither the Ljung-Box test on the squared residuals nor the ARCH-LM test rejects at any lag, with p-values of at least `r g5_dec(floor(100 * g5_min_squared) / 100, 2)`, so no ARCH effects remain. The joint sign bias test is also not significant (`r g5_p(g5_diag("EMI", "Sign bias, joint test (Engle and Ng)"))` for Emperador and `r g5_p(g5_diag("GSMI", "Sign bias, joint test (Engle and Ng)"))` for Ginebra), which supports the choice of a symmetric model.
+
+Set against the ARCH-LM tests done prior, which rejected decisively for the ARIMA residuals, this is our clearest evidence that the models do their job: the volatility clustering that was plainly present has been absorbed into the conditional variance. Most importantly,nothing in these tests suggests that a longer lag order, an asymmetric term, or a different mean equation is needed.
 
 ### Fit of the Error Distribution
-
-<!-- Added: whether the fitted error distributions describe the standardized residuals. -->
 
 ```{r garch-gof}
 # Adjusted Pearson goodness-of-fit test (Vlaar and Palm, 1993; rugarch's gof()): the standardized residuals are
@@ -583,7 +747,7 @@ pit_qq <- map_dfr(tickers, \(tk) {
 })
 ```
 
-Table 43 lists adjusted Pearson goodness‑of‑fit $p$-values for 20, 30, 40 and 50 bins for every estimated specification, following Vlaar and Palm [@vlaar_message_1993]. {{tbl:next}} Checking the fit tells us whether the assumed innovation density matches the distribution of standardized innovations across different quantiles and return regimes.
+The last diagnostic asks whether the assumed error distribution describes the standardized residuals. {{tbl:next}} reports the adjusted Pearson goodness-of-fit test [@vlaar_message_1993], whose null hypothesis is that the distribution is correct, with the residuals grouped into 20, 30, 40 and 50 bins.
 
 ```{r garch-gof-table}
 garch_gof |>
@@ -597,7 +761,7 @@ garch_gof |>
             align = c("l", "l", rep("r", length(gof_groups))), rule_after = nrow(garch_models), full_width = TRUE)
 ```
 
-Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris. {{fig:next2}} nisi ut aliquip the standardized residuals against the fitted distribution.
+{{fig:next2}} show where the selected distributions depart from the data, using a Q-Q plot and a histogram of the probability integral transform, which would be flat if the distribution were correct.
 
 ```{r garch-dist-fit, fig.width=9, fig.height=4.2, fig.cap=c("Emperador (EMI): standardized residuals of the selected GARCH model against the fitted error distribution: Q-Q plot (left) and histogram of the probability integral transform in 20 bins (right; a correct distribution gives a flat histogram at the dashed line)", "Ginebra San Miguel (GSMI): standardized residuals of the selected GARCH model against the fitted error distribution: Q-Q plot (left) and histogram of the probability integral transform in 20 bins (right; a correct distribution gives a flat histogram at the dashed line)")}
 for (tk in tickers) {
@@ -619,11 +783,29 @@ for (tk in tickers) {
 }
 ```
 
-In Table 43, every specification shows $p$-values below 0.0001 for all bin counts and for both stocks. These low $p$-values reject a match to the distribution under the adjusted Pearson test. Even flexible heavy‑tailed or skewed distributions are rejected because of the sample size and the real features of daily stock returns. Figures 20 and 21 explain why the test rejects a fit. The Q‑Q plots follow the quantiles fairly well but diverge at the extreme upper tail. The 20‑bin probability integral transform histograms are not uniform; they show a peak near 0.50 caused by many zero‑return trading days. In stocks that often trade flat or with zero return, the discrete mass at zero concentrates the probability integral transform around the smooth continuous densities cannot match that exactly.
+```{r garch-gof-facts}
+stopifnot("The goodness-of-fit test no longer rejects every distribution" = all(garch_gof$p < 0.0001))
+```
+
+The test rejects every distribution for both companies at every number of bins (p < 0.0001) as illustrated by the figures. The Q-Q plots follow the fitted quantiles closely over most of the range and depart mainly in the tails, while the histograms have a spike near the middle that no continuous distribution can reproduce. We observe it comes from the many days on which the closing price did not change, as noted in Section 3. We therefore read the rejection as a limit of any continuous error distribution for these shares rather than a good reason to prefer a different one.
+
+```{r garch-x-tail-facts}
+# share of days beyond three conditional standard deviations: observed, and implied by the fitted and normal distributions
+g5_tail <- function(tk) {
+  f <- garch_fits[[tk]]
+  z <- as.numeric(residuals(f, standardize = TRUE))
+  p <- function(q) rugarch::pdist("nig", q, mu = 0, sigma = 1, skew = coef(f)[["skew"]], shape = coef(f)[["shape"]])
+  c(observed = 100 * mean(abs(z) > 3), fitted = 100 * (p(-3) + 1 - p(3)), normal = 200 * pnorm(-3))
+}
+stopifnot("The fitted distributions no longer match how often large moves occur" =
+            all(map_lgl(tickers, \(tk) abs(g5_tail(tk)[["observed"]] - g5_tail(tk)[["fitted"]]) < 0.5)),
+          "A normal distribution would no longer miss large moves badly" =
+            all(map_lgl(tickers, \(tk) g5_tail(tk)[["observed"]] > 5 * g5_tail(tk)[["normal"]])))
+```
+
+For risk measurement, what matters most is how often large moves occur, and here the fitted distributions do well, even though a few of the most extreme days stray from them. A move of more than three conditional standard deviations occurred on `r g5_dec(g5_tail("EMI")[["observed"]], 1)`% of days for Emperador and `r g5_dec(g5_tail("GSMI")[["observed"]], 1)`% for Ginebra. The fitted NIG distributions put that share at `r g5_dec(g5_tail("EMI")[["fitted"]], 1)`% and `r g5_dec(g5_tail("GSMI")[["fitted"]], 1)`%, close to what happened, whereas a normal distribution would put it at only `r g5_dec(g5_tail("EMI")[["normal"]], 2)`%. Surprisingly, a model with normal errors would thus expect such a day less than once a year, when in fact these shares have several every year.
 
 ### Parameter Stability and Variance Breaks
-
-<!-- Added: whether the parameters are stable over the decade, and where the level of volatility shifted. -->
 
 ```{r garch-stability}
 plain_labels <- c(mu = "Mean (mu)", ar1 = "AR, lag 1", omega = "omega", alpha1 = "alpha", beta1 = "beta",
@@ -687,7 +869,7 @@ variance_breaks <- map_dfr(tickers, \(tk) {
 })
 ```
 
-Tables 44, 45 and 46 give estimates for 2016 to 2020 and for 2021 to 2025. They also include Nyblom‑Hansen parameter constancy statistics and kappa‑2 variance break tests [@nyblom_testing_1989; @hansen_testing_1992; @inclan_use_1994; @sanso_testing_2004]. {{tbl:next3}} Figure 22 shows the variance segments from these tests plotted against rolling 30‑day volatility over the decade. These results together test whether the parameters stay stable for ten years or change across market regimes.
+Finally, we ask whether one set of parameters describes the whole decade. This matters because the forecasts that follow apply parameters estimated over ten years to the thirty days after them, which is reasonable only if those parameters have not drifted too far. We check this in three ways, each answering a slightly different question: whether the estimates differ between the two halves of the sample, whether a formal test finds that they changed at some point, and whether the level of volatility itself shifted abruptly. {{tbl:next3}} report the selected models estimated separately on 2016–2020 and 2021–2025, the Nyblom-Hansen test of parameter constancy [@nyblom_testing_1989; @hansen_testing_1992] and a test for breaks in the level of the variance [@inclan_use_1994; @sanso_testing_2004].
 
 ```{r garch-stability-tables}
 garch_halves |>
@@ -716,13 +898,21 @@ variance_breaks |>
             vols = map_chr(segments, \(s) paste(sprintf("%.1f", s$vol), collapse = " / "))) |>
   fit_kable(caption = "Breaks in the variance of the ARIMA residuals: kappa-2 test with binary segmentation (H0: constant unconditional variance)",
             col.names = c("Ticker", "kappa-2, full sample", "5% critical value", "Break dates",
-                          "Volatility of each segment (annualised, %)"),
+                          "Volatility of each segment (annualized, %)"),
             align = c("l", "r", "r", "l", "r"), full_width = TRUE)
 ```
 
-Subsample estimates in Table 44 change a lot between the half and the second half of the sample. Short‑run persistence drops from 0.9718 to 0.8562 for Emperador. Rises from 0.8074 to 0.9601 for Ginebra San Miguel. These changes show that volatility persistence moves over market periods, not that there is one fixed set of parameters for ten years. Nyblom‑Hansen joint tests reject parameter constancy at the 5% level for Emperador (15.74 versus a critical value of 2.11) and for Ginebra San Miguel (11.14 versus a critical value of 2.32). The tests indicate that parameters drift slowly or change structurally over the period. {{fig:next}}
+```{r garch-stability-facts}
+g5_half   <- function(tk, which_period) garch_halves$persist[garch_halves$ticker == tk & garch_halves$period == which_period]
+g5_nyblom <- function(tk, column) garch_nyblom[[column]][garch_nyblom$ticker == tk]
+stopifnot("The stability results no longer match the text of Section 5" =
+            g5_half("EMI", halves[2]) < g5_half("EMI", halves[1]) && g5_half("GSMI", halves[2]) > g5_half("GSMI", halves[1]) &&
+            all(garch_nyblom$joint > garch_nyblom$joint_cv5))
+```
 
-```{r garch-variance-breaks, fig.width=9, fig.height=6, fig.cap="Rolling 30-trading-day volatility of daily log returns (Section 3) and the volatility of each segment between the variance breaks found by the kappa-2 test (annualised, percent)"}
+As tabulated, the parameters are not stable. Between the two halves of the sample, 2016-2020 and 2021-2025, short-run persistence falls from `r g5_dec(g5_half("EMI", halves[1]))` to `r g5_dec(g5_half("EMI", halves[2]))` for Emperador and rises from `r g5_dec(g5_half("GSMI", halves[1]))` to `r g5_dec(g5_half("GSMI", halves[2]))` for Ginebra. The Nyblom-Hansen joint test rejects constant parameters at the 5% level for both companies, with a statistic of `r g5_dec(g5_nyblom("EMI", "joint"), 2)` against a critical value of `r g5_dec(g5_nyblom("EMI", "joint_cv5"), 2)` for Emperador and `r g5_dec(g5_nyblom("GSMI", "joint"), 2)` against `r g5_dec(g5_nyblom("GSMI", "joint_cv5"), 2)` for Ginebra. We show that the forecasts below therefore rest on parameters that have shifted before and may shift again. {{fig:next}} plots the segments found by the break test against rolling 30-day volatility.
+
+```{r garch-variance-breaks, fig.width=9, fig.height=6, fig.cap="Rolling 30-trading-day volatility of daily log returns (Section 3) and the volatility of each segment between the variance breaks found by the kappa-2 test (annualized, percent)"}
 segment_lines <- variance_breaks |>
   select(ticker, segments) |>
   unnest(segments) |>
@@ -737,17 +927,32 @@ ggplot(rolling_vol, aes(date, vol)) +
   scale_linetype_manual(values = "solid", name = NULL) +
   scale_x_date(breaks = year_breaks, date_labels = "%Y", expand = expansion(mult = 0.01)) +
   labs(title = "Variance breaks", subtitle = "Rolling 30-day volatility and the volatility of each segment between breaks",
-       x = "Date", y = "Annualised volatility (%)") +
+       x = "Date", y = "Annualized volatility (%)") +
   theme_report
 ```
 
-By contrast, the kappa‑2 test finds no variance break for Emperador (1.140 versus 1.358; segment volatility 25.2%). For Ginebra San Miguel the test finds two breaks on 29 August 2019 and 18 March 2022 (1.662 versus 1.358; segment volatilities 53.1%, 39.2% and 23.0%). These breaks show a stepped cooling in volatility from high‑swing periods
+```{r garch-break-facts}
+g5_break_stat <- function(tk) variance_breaks$stat[variance_breaks$ticker == tk]
+g5_breaks     <- variance_breaks$breaks[[which(variance_breaks$ticker == "GSMI")]]
+g5_segments   <- variance_breaks$segments[[which(variance_breaks$ticker == "GSMI")]]
+stopifnot("The variance breaks no longer match the text of Section 5" =
+            length(variance_breaks$breaks[[which(variance_breaks$ticker == "EMI")]]) == 0 &&
+            length(g5_breaks) == 2 && all(diff(as.numeric(g5_segments$vol)) < 0))
+```
+
+For Emperador, the test finds no lasting shift in the level of volatility (statistic `r g5_dec(g5_break_stat("EMI"))` against a critical value of `r kappa2_cv`). For Ginebra, it finds two breaks, on `r fmt_long(g5_breaks[1])` and `r fmt_long(g5_breaks[2])` (statistic `r g5_dec(g5_break_stat("GSMI"))`), with annualized volatility stepping down from `r g5_dec(as.numeric(g5_segments$vol[1]), 1)`% to `r g5_dec(as.numeric(g5_segments$vol[2]), 1)`% and then `r g5_dec(as.numeric(g5_segments$vol[3]), 1)`%. Ginebra's shares have therefore become much calmer over the decade, in line with the rolling volatility of Section 3.
+
+```{r garch-x-stability-facts}
+g5_half_hl <- function(tk, i) log(0.5) / log(g5_half(tk, halves[i]))   # half-life in half i of the sample
+stopifnot("The half-lives no longer move in opposite directions" =
+            g5_half_hl("EMI", 2) < g5_half_hl("EMI", 1) && g5_half_hl("GSMI", 2) > g5_half_hl("GSMI", 1))
+```
+
+Taken together, these checks qualify the models without overturning them. Stated as half-lives, a shock to Emperador's short-run volatility took about `r sprintf("%.0f", g5_half_hl("EMI", 1))` trading days to fade by half in 2016–2020 but only about `r sprintf("%.0f", g5_half_hl("EMI", 2))` in 2021–2025, while Ginebra's went the other way, from about `r sprintf("%.0f", g5_half_hl("GSMI", 1))` days to `r sprintf("%.0f", g5_half_hl("GSMI", 2))`. We keep a single model estimated on the full sample, since it draws on twice as much data and its long-run component can follow gradual changes in the level of volatility, but we read its persistence as an average over periods that differed.
 
 ## 30-Trading-Day Volatility Forecast
 
 ### Forecast Results
-
-<!-- Case brief III.C: produce a 30-trading-day-ahead forecast with the selected model, shown in a table and/or figure. -->
 
 ```{r garch-forecast}
 # 30-trading-day-ahead forecasts from the end of the sample (29 December 2025). sigma_h is the forecast standard
@@ -891,7 +1096,15 @@ next_day_var <- map_dfr(tickers, \(tk) {
 })
 ```
 
-Table 47 shows the volatility forecasts for the 30 trading days, starting 29 December 2025. It gives horizons of 1, 5, 10, 20 and 30 trading days. It also gives the combined forecast for days 1 to 30. These come from the csGARCH-NIG models we picked.
+As established, the forecast uses only what is known at the end of the sample. The variance of the first day follows directly from the model equations, since the last shock and the last variance have been observed. For later days, the shocks have not yet happened and are replaced by what the model expects of them. In the component model, we show that the gap between the variance and its long-run level then shrinks by the factor $\alpha + \beta$ each day, so that the forecast $h$ days ahead is
+
+$$
+\hat\sigma^2_{T+h} = \hat q_{T+h} + (\alpha + \beta)^{h-1} \left(\hat\sigma^2_{T+1} - \hat q_{T+1}\right)
+$$
+
+where $T$ is the last day of the sample and $\hat q_{T+h}$ is the forecast of the long-run level, which changes very little over a month because $\rho$ is so close to one. We report volatility, the square root of the variance, and annualize it by multiplying the daily figure by the square root of `r format(round(ann_days, 1))`, the number of trading days in an average year (Section 3). The figure for the 30 days combined is the square root of the average of the 30 daily variances.
+
+As our experimental design, we forecast volatility for the 30 trading days after 29 December 2025, the last trading day of the sample, with the selected csGARCH-NIG models. {{tbl:next}} reports the forecasts at horizons of 1, 5, 10, 20 and 30 trading days and for the 30 days combined, and {{fig:next2}} plot each forecast path after the last 250 trading days, with a 90% band from 10,000 simulated paths.
 
 ```{r garch-forecast-table}
 forecast_rows <- garch_forecast |>
@@ -904,12 +1117,12 @@ bind_rows(forecast_rows,
           tibble(h = "Days 1-30 combined",
                  EMI  = sprintf("%.3f (%.1f)", forecast_30$daily_30[forecast_30$ticker == "EMI"], forecast_30$ann_30[forecast_30$ticker == "EMI"]),
                  GSMI = sprintf("%.3f (%.1f)", forecast_30$daily_30[forecast_30$ticker == "GSMI"], forecast_30$ann_30[forecast_30$ticker == "GSMI"]))) |>
-  fit_kable(caption = "30-trading-day-ahead volatility forecasts from 29 December 2025, selected horizons (daily standard deviation in percent, annualised in parentheses)",
+  fit_kable(caption = "30-trading-day-ahead volatility forecasts from 29 December 2025, selected horizons (daily standard deviation in percent, annualized in parentheses)",
             col.names = c("Horizon (trading days)", paste0(company_labels[tickers], ", ", garch_selected[tickers])),
             align = c("l", "r", "r"), rule_after = 5, full_width = TRUE)
 ```
 
-```{r garch-forecast-plots, fig.width=9, fig.height=4.2, fig.cap=c("Emperador (EMI): conditional volatility over the last 250 trading days of 2016 to 2025 and 30-trading-day forecast (annualised; band: 5th to 95th percentile of 10,000 simulated paths; dotted line: long-run component of the model; dashed line: median 30-day rolling volatility, 2016 to 2025)", "Ginebra San Miguel (GSMI): conditional volatility over the last 250 trading days of 2016 to 2025 and 30-trading-day forecast (annualised; band: 5th to 95th percentile of 10,000 simulated paths; dotted line: long-run component of the model; dashed line: median 30-day rolling volatility, 2016 to 2025)")}
+```{r garch-forecast-plots, fig.width=9, fig.height=4.2, fig.cap=c("Emperador (EMI): conditional volatility over the last 250 trading days of 2016 to 2025 and 30-trading-day forecast (annualized; band: 5th to 95th percentile of 10,000 simulated paths; dotted line: long-run component of the model; dashed line: median 30-day rolling volatility, 2016 to 2025)", "Ginebra San Miguel (GSMI): conditional volatility over the last 250 trading days of 2016 to 2025 and 30-trading-day forecast (annualized; band: 5th to 95th percentile of 10,000 simulated paths; dotted line: long-run component of the model; dashed line: median 30-day rolling volatility, 2016 to 2025)")}
 history_days <- 250
 for (tk in tickers) {
   colour <- company_colours[[company_labels[[tk]]]]
@@ -929,22 +1142,44 @@ for (tk in tickers) {
     geom_vline(xintercept = 0.5, colour = "grey50", linewidth = 0.3) +
     annotate("text", x = 1, y = Inf, label = "Forecast", hjust = 0, vjust = 1.5, size = 3.2, colour = "grey25") +
     labs(title = paste0(company_labels[[tk]], ": ", garch_selected[[tk]], " volatility forecast"),
-         subtitle = "Trading days relative to 29 December 2025; annualised conditional standard deviation",
-         x = "Trading days (0 = 29 December 2025)", y = "Annualised volatility (%)") +
+         subtitle = "Trading days relative to 29 December 2025; annualized conditional standard deviation",
+         x = "Trading days (0 = 29 December 2025)", y = "Annualized volatility (%)") +
     theme_report
   print(p)
 }
 ```
 
-The combined 30-day forecast is 1.242% a day for Emperador. That works out to 19.4% a year. For Ginebra San Miguel it is 1.227% a day or 19.2% a year. Over the forecast window, volatility drifts down little by little. It goes from day 1 (19.6% a year for both firms) to day 30 (19.3% a year for Emperador and 19.0% a year for Ginebra San Miguel).
+```{r garch-forecast-facts}
+g5_fc <- function(tk, column) forecast_30[[column]][forecast_30$ticker == tk]
+stopifnot("The forecast paths no longer decline" = all(forecast_30$last < forecast_30$first))
+```
 
-This slow decline shows recent short-run variance easing back toward the run part that persists. It is not a jump to a new volatility regime. Figures 23 and 24 show both forecast paths start close to conditional volatility levels. They also stay well within the 5th to percentile simulation bands.
+Over the 30 days combined, forecast volatility is `r g5_dec(g5_fc("EMI", "daily_30"))`% a day, or `r g5_dec(g5_fc("EMI", "ann_30"), 1)`% annualized, for Emperador, and `r g5_dec(g5_fc("GSMI", "daily_30"))`% a day, or `r g5_dec(g5_fc("GSMI", "ann_30"), 1)`% annualized, for Ginebra. Both paths decline only slightly, from `r g5_dec(annualise(g5_fc("EMI", "first")), 1)`% on the first day to `r g5_dec(annualise(g5_fc("EMI", "last")), 1)`% on the 30th for Emperador and from `r g5_dec(annualise(g5_fc("GSMI", "first")), 1)`% to `r g5_dec(annualise(g5_fc("GSMI", "last")), 1)`% for Ginebra.
+
+```{r garch-x-path-facts}
+# long-run level (annualized %) on the last sample day and on the first and last forecast days, from the model equations
+g5_path <- function(tk) {
+  f <- garch_fits[[tk]]; cf <- coef(f); n <- length(f@fit$var)
+  q_end <- f@fit$q[n]
+  q     <- numeric(forecast_horizon)
+  q[1]  <- cf[["omega"]] + cf[["eta11"]] * q_end + cf[["eta21"]] * (f@fit$residuals[n]^2 - f@fit$var[n])
+  for (h in 2:forecast_horizon) q[h] <- cf[["omega"]] + cf[["eta11"]] * q[h - 1]
+  c(q_now = annualise(sqrt(q_end)), q_first = annualise(sqrt(q[1])), q_last = annualise(sqrt(q[forecast_horizon])))
+}
+g5_gap <- function(tk, day) annualise(g5_fc(tk, day)) - g5_path(tk)[[paste0("q_", day)]]
+stopifnot("A forecast path no longer starts above its long-run level and closes most of the gap" =
+            all(map_lgl(tickers, \(tk) g5_gap(tk, "first") > 0 && g5_gap(tk, "last") > 0 && g5_gap(tk, "last") < 0.3 * g5_gap(tk, "first"))),
+          "The long-run level is no longer almost constant over the forecast" =
+            all(map_lgl(tickers, \(tk) abs(g5_path(tk)[["q_last"]] - g5_path(tk)[["q_first"]]) < 0.1)),
+          "The last day of the sample no longer lowered the long-run level" =
+            all(map_lgl(tickers, \(tk) g5_path(tk)[["q_first"]] < g5_path(tk)[["q_now"]])))
+```
+
+As visualized, the decline is the short-run component fading towards the long-run level, which the model holds almost constant at about `r g5_dec(g5_path("EMI")[["q_first"]], 1)`% for Emperador and `r g5_dec(g5_path("GSMI")[["q_first"]], 1)`% for Ginebra. These are slightly below the long-run levels of `r g5_dec(g5_path("EMI")[["q_now"]], 1)`% and `r g5_dec(g5_path("GSMI")[["q_now"]], 1)`% on 29 December, because that day was quieter than the model expected, which lowered the level going into the new year. We show that both forecasts start a little above it and close most of the gap within the 30 days, Ginebra's more completely because its short-run shocks fade faster. It is a gentle easing and not a change to a new regime.
 
 ### Forecast Interpretation and Uncertainty
 
-<!-- Case brief III.C: state what the forecast represents, explain the main pattern, and discuss market risk while acknowledging uncertainty. -->
-
-Table 48 puts the 30-trading-day-ahead volatility forecasts next to simulated volatility distributions. It also shows the 30-day rolling volatility benchmarks from Section 3, along with value at risk and expected shortfall. When you compare the point forecasts with the rolling benchmarks and the simulated distributions, you can see where the projected volatility falls within each companys wider risk profile. You can also see how expected volatility stacks up against future return swings.
+A forecast is easier to judge against what is typical. {{tbl:next}} sets the forecasts beside the range of volatility in the simulated paths, the 30-day rolling volatility of Section 3, and the value at risk and expected shortfall implied by the models.
 
 ```{r garch-forecast-context-table}
 # historical benchmark: cumulative log returns over every 30-trading-day window of 2016-2025 (overlapping windows)
@@ -965,9 +1200,9 @@ context <- forecast_30 |>
          pct = map2_dbl(ticker, ann_30, \(tk, v) 100 * mean(rolling_vol$vol[rolling_vol$ticker == tk] <= v)))
 
 context_rows <- tibble(
-  measure = c("Forecast volatility, days 1-30 (annualised, %)",
-              "Realised volatility in simulated paths: 5th / 50th / 95th percentile (annualised, %)",
-              "Latest 30-day rolling volatility, 29 Dec 2025 (annualised, %)",
+  measure = c("Forecast volatility, days 1-30 (annualized, %)",
+              "Realized volatility in simulated paths: 5th / 50th / 95th percentile (annualized, %)",
+              "Latest 30-day rolling volatility, 29 Dec 2025 (annualized, %)",
               "30-day rolling volatility 2016-2025: 25th / 50th / 75th percentile (%)",
               "Percentile of the forecast among past 30-day rolling volatilities",
               "Next-day value at risk, 5% / 1% (%)",
@@ -985,14 +1220,39 @@ for (tk in tickers) {
                           sprintf("%.2f", x$es1_30), sprintf("%.2f / %.2f", x$h_var5, x$h_var1), sprintf("%.2f", x$h_es1))
 }
 context_rows |>
-  fit_kable(caption = "The 30-trading-day forecasts in context (losses stated as positive percentages of the price; simulation of 10,000 paths from the selected models)",
+  fit_kable(caption = "The 30-trading-day forecasts in context (losses stated as positive log returns, in percent; simulation of 10,000 paths from the selected models)",
             col.names = c("Measure", "Emperador (EMI)", "Ginebra San Miguel (GSMI)"),
             align = c("l", "r", "r"), full_width = TRUE)
 ```
 
-The combined 30-trading-day forecast volatility is 19.4% for Emperador and 19.2% for Ginebra San Miguel. That sits at the percentile of Emperadors past 30-day rolling volatilities and the 18th percentile of Ginebra San Miguels. For Emperador, the 61st percentile puts the forecast a bit above its median. For Ginebra San Miguel, the percentile points to a fairly calm volatility outlook compared with its wider historical swings.
+```{r garch-context-facts}
+g5_ctx <- function(tk, column) context[[column]][context$ticker == tk]
+stopifnot("The forecasts no longer compare with history as the text of Section 5 says" =
+            g5_ctx("EMI", "ann_30") > g5_ctx("EMI", "med") && g5_ctx("GSMI", "ann_30") < 0.8 * g5_ctx("GSMI", "med"))
+```
 
-The simulated 5th to percentile bands for 30-day realised volatility are wide. They run from 5.0% to 29.4% for Emperador, with a median of 9.9%. For Ginebra San Miguel they run from 7.8% to 32.4%, with a median of 14.0%. These wide intervals show that actual path variance over a 30-day window can stray far from the expected volatility level. The reason is that realized volatility depends on the sequence of random return shocks that actually show up. Meanwhile, day 5% and 1% value at risk stand at 1.82% and 3.64% for Emperador and at 1.75% and 3.34% for Ginebra San Miguel. These give short-horizon downside risk thresholds alongside expected shortfall.
+Although the two forecasts are almost equal, we stress that they mean different things for the two companies. Emperador's is higher than `r sprintf("%.0f", g5_ctx("EMI", "pct"))`% of its past 30-day volatilities and a little above its median of `r g5_dec(g5_ctx("EMI", "med"), 1)`%. Ginebra's is higher than only `r sprintf("%.0f", g5_ctx("GSMI", "pct"))`% of its past values and far below its median of `r g5_dec(g5_ctx("GSMI", "med"), 1)`%.
+
+```{r garch-x-recent-facts}
+stopifnot("The forecasts no longer lie on opposite sides of recent volatility" =
+            g5_ctx("EMI", "latest") < g5_ctx("EMI", "ann_30") && g5_ctx("GSMI", "latest") > g5_ctx("GSMI", "ann_30"))
+```
+
+The comparison with the recent past is just as telling. Over the last 30 trading days of the sample, realized volatility was `r g5_dec(g5_ctx("EMI", "latest"), 1)`% for Emperador and `r g5_dec(g5_ctx("GSMI", "latest"), 1)`% for Ginebra. The forecast for Emperador therefore lies well above its recent calm, and that for Ginebra well below its recent turbulence. The model does not simply carry the last month forward but weighs it against a long-run level that responds only slowly to new data.
+
+```{r garch-x-risk-facts}
+g5_peso <- function(tk) format(signif(1000 * g5_ctx(tk, "var1_1"), 2), big.mark = ",")   # 1% VaR on PHP 100,000
+stopifnot("The simulated median is no longer below the forecast" =
+            all(map_lgl(tickers, \(tk) g5_ctx(tk, "real_mid") < g5_ctx(tk, "ann_30"))),
+          "The model's 30-day VaR is no longer below the historical figure" =
+            all(map_lgl(tickers, \(tk) g5_ctx(tk, "var1_30") < g5_ctx(tk, "h_var1"))))
+```
+
+The forecast is an expected level, and what actually happens can differ widely. To see by how much, we simulate 10,000 paths of 30 days from each selected model, drawing new shocks from its error distribution, and compute the volatility realized along each. In 90% of the paths it lies between `r g5_dec(g5_ctx("EMI", "real_lo"), 1)`% and `r g5_dec(g5_ctx("EMI", "real_hi"), 1)`% for Emperador and between `r g5_dec(g5_ctx("GSMI", "real_lo"), 1)`% and `r g5_dec(g5_ctx("GSMI", "real_hi"), 1)`% for Ginebra, with medians of `r g5_dec(g5_ctx("EMI", "real_mid"), 1)`% and `r g5_dec(g5_ctx("GSMI", "real_mid"), 1)`%. The medians lie below the forecasts because a typical month passes without a very large shock, while the occasional month that has one raises the average considerably.
+
+Furthermore, we also look into Value at risk (VaR) which turns volatility into a loss figure [@jorion_value_2007]. The next-day 5% VaR, the loss exceeded on one day in twenty, is `r g5_dec(g5_ctx("EMI", "var5_1"), 2)`% for Emperador and `r g5_dec(g5_ctx("GSMI", "var5_1"), 2)`% for Ginebra, and the 1% VaR, exceeded on one day in a hundred, is `r g5_dec(g5_ctx("EMI", "var1_1"), 2)`% and `r g5_dec(g5_ctx("GSMI", "var1_1"), 2)`%. For a holding of PHP 100,000, we would therefore expect to lose more than roughly PHP `r g5_peso("EMI")` in Emperador, or PHP `r g5_peso("GSMI")` in Ginebra, on only about one trading day in a hundred.
+
+Over the whole 30 days, the 1% VaR is `r g5_dec(g5_ctx("EMI", "var1_30"), 1)`% for Emperador and `r g5_dec(g5_ctx("GSMI", "var1_30"), 1)`% for Ginebra. The expected shortfall, which is the average loss across the worst 1% of cases and so describes how bad things are once the VaR has been breached, is higher still at `r g5_dec(g5_ctx("EMI", "es1_30"), 1)`% and `r g5_dec(g5_ctx("GSMI", "es1_30"), 1)`%. For both companies, the 1% VaR is well below what a bad month has looked like in the past, as the worst 1% of 30-day periods in 2016–2025 had losses of more than `r g5_dec(g5_ctx("EMI", "h_var1"), 1)`% and `r g5_dec(g5_ctx("GSMI", "h_var1"), 1)`%. Like all losses in this section, these are log returns. As falls in price they are about `r sprintf("%.0f", 100 * (1 - exp(-g5_ctx("EMI", "h_var1") / 100)))`% and `r sprintf("%.0f", 100 * (1 - exp(-g5_ctx("GSMI", "h_var1") / 100)))`%, which is how Section 7 states them in pesos. The model's figures start from the conditions at the end of 2025, whereas the historical ones mix calm and turbulent periods, including the market fall of 2020. A cautious investor would keep both in view. {{tbl:next}} then compares the forecasts of all nine specifications.
 
 ```{r garch-forecast-models-table}
 model_forecasts <- garch_all |>
@@ -1007,12 +1267,30 @@ model_forecasts |>
   pivot_wider(names_from = ticker, values_from = cell) |>
   arrange(key) |>
   mutate(key = if_else(as.character(key) %in% garch_selected, paste0(key, " (selected for ", map_chr(as.character(key), \(k) paste(names(garch_selected)[garch_selected == k], collapse = ", ")), ")"), as.character(key))) |>
-  fit_kable(caption = "Forecast volatility by model: next trading day / days 1-30 combined (annualised, %)",
+  fit_kable(caption = "Forecast volatility by model: next trading day / days 1-30 combined (annualized, %)",
             col.names = c("Model", "Emperador (EMI)", "Ginebra San Miguel (GSMI)"),
             align = c("l", "r", "r"), full_width = TRUE)
 ```
 
-Table 49 compares day and 30-day combined forecast volatility across all nine candidate specifications. For both companies, the component models cluster tightly around 19.2% to 19.5% annualised. This shows consistency in baseline volatility projections across the heavy-tailed csGARCH variants.
+```{r garch-model-forecast-facts}
+g5_models <- function(tk, keys) range(model_forecasts$ann_30[model_forecasts$ticker == tk & as.character(model_forecasts$key) %in% keys])
+stopifnot("The forecasts by model no longer match the text of Section 5" =
+            all(map_lgl(tickers, \(tk) g5_models(tk, g5_at_limit)[1] > g5_models(tk, g5_component)[2] &&
+                                        g5_models(tk, "eGARCH-t")[1] > g5_models(tk, g5_at_limit)[2])))
+```
+
+```{r garch-x-model-risk-facts}
+g5_ratio <- g5_models("GSMI", "csGARCH-NIG")[1] / g5_models("GSMI", "sGARCH-t")[1]
+stopifnot("The forecasts of the models at the stationarity limit no longer rise over the horizon" =
+            with(model_forecasts, all(ann_30[key %in% g5_at_limit] > first[key %in% g5_at_limit])),
+          "The standard model no longer forecasts far more than the selected one for Ginebra" = g5_ratio < 0.75)
+```
+
+The four component models agree closely, with 30-day forecasts between `r g5_dec(g5_models("EMI", g5_component)[1], 1)`% and `r g5_dec(g5_models("EMI", g5_component)[2], 1)`% for Emperador and of about `r g5_dec(mean(g5_models("GSMI", g5_component)), 1)`% for Ginebra. The standard and GJR models forecast more, from `r g5_dec(g5_models("EMI", g5_at_limit)[1], 1)`% to `r g5_dec(g5_models("EMI", g5_at_limit)[2], 1)`% for Emperador and from `r g5_dec(g5_models("GSMI", g5_at_limit)[1], 1)`% to `r g5_dec(g5_models("GSMI", g5_at_limit)[2], 1)`% for Ginebra, because their persistence keeps volatility high for longer; their forecasts even rise over the 30 days instead of easing. In comparison, the eGARCH model forecasts far more still, `r g5_dec(g5_models("EMI", "eGARCH-t")[1], 1)`% and `r g5_dec(g5_models("GSMI", "eGARCH-t")[1], 1)`%.
+
+The choice of model therefore matters a great deal, especially for Ginebra. Investing based on the  size of a position in inverse proportion to forecast volatility would, under the standard model with Student-t errors, hold only about `r sprintf("%.0f", 100 * g5_ratio)`% as many Ginebra shares as under the selected model.
+
+A further source of uncertainty lies in the parameters, which we have so far treated as known. To measure it, we draw sets of parameters from their estimated sampling distribution, keep those that satisfy the model's constraints, and repeat the forecast with each [@krinsky_approximating_1986]. {{tbl:next}} reports the results for the selected models.
 
 ```{r garch-parameter-uncertainty}
 # Parameter uncertainty (Krinsky and Robb, 1986): parameter vectors drawn from the estimates' robust sampling
@@ -1059,8 +1337,8 @@ param_uncertainty <- cached("param_uncertainty", map_dfr(tickers, \(tk) {
 pu_rows <- tibble(
   measure = c("Parameter draws satisfying the constraints (% of all draws)",
               "Forecast volatility, days 1-30, across parameter draws: 5th / 50th / 95th percentile",
-              "Realised volatility, fixed parameters: 5th / 50th / 95th percentile",
-              "Realised volatility with parameter uncertainty: 5th / 50th / 95th percentile",
+              "Realized volatility, fixed parameters: 5th / 50th / 95th percentile",
+              "Realized volatility with parameter uncertainty: 5th / 50th / 95th percentile",
               "30-day cumulative value at risk, 1%: fixed parameters / with parameter uncertainty (%)"),
   EMI = NA_character_, GSMI = NA_character_
 )
@@ -1071,12 +1349,18 @@ for (tk in tickers) {
                      sprintf("%.2f / %.2f", x$var1_fixed, x$var1_param))
 }
 pu_rows |>
-  fit_kable(caption = "The 30-trading-day forecasts with and without parameter uncertainty (volatility annualised, %; 10,000 simulated paths)",
+  fit_kable(caption = "The 30-trading-day forecasts with and without parameter uncertainty (volatility annualized, %; 10,000 simulated paths)",
             col.names = c("Measure", "Emperador (EMI)", "Ginebra San Miguel (GSMI)"),
             align = c("l", "r", "r"), full_width = TRUE)
 ```
 
-By contrast, sGARCH and GJR-t sit higher. They reach 21.0% to 21.2% for Emperador and 32.0% to 33.1% for Ginebra San Miguel. Their integrated persistence keeps recent variance elevated for longer. Meanwhile, eGARCH-t reaches 38.0% and 59.1%, because its exponential structure magnifies shock magnitudes and heavy tails. This contrast shows how model choice and persistence structure can materially shift medium-horizon volatility projections, when in-sample diagnostics look acceptable.
+```{r garch-uncertainty-facts}
+g5_pu <- function(tk, column) param_uncertainty[[column]][[which(param_uncertainty$ticker == tk)]]
+```
+
+Uncertainty about the parameters barely changes. Across the parameter draws, the 90% range of the 30-day forecast is `r g5_dec(g5_pu("EMI", "fc")[1], 1)`% to `r g5_dec(g5_pu("EMI", "fc")[3], 1)`% for Emperador and `r g5_dec(g5_pu("GSMI", "fc")[1], 1)`% to `r g5_dec(g5_pu("GSMI", "fc")[3], 1)`% for Ginebra. The range of realized volatility is also much the same as before, `r g5_dec(g5_pu("EMI", "real_param")[1], 1)`% to `r g5_dec(g5_pu("EMI", "real_param")[3], 1)`% for Emperador and `r g5_dec(g5_pu("GSMI", "real_param")[1], 1)`% to `r g5_dec(g5_pu("GSMI", "real_param")[3], 1)`% for Ginebra. Most of the uncertainty therefore comes from shocks that have not yet happened rather than from estimation, so even a much longer sample would not narrow the range of possible outcomes very much. However, considering that only `r sprintf("%.0f", 100 * param_uncertainty$accept[param_uncertainty$ticker == "EMI"])`% of all draws for Emperador and `r sprintf("%.0f", 100 * param_uncertainty$accept[param_uncertainty$ticker == "GSMI"])`% for Ginebra satisfy the constraints, because the estimates of $\rho$ and $\omega$ lie very close to the edge of what the model allows, these ranges are better read as approximate.
+
+The final test of a forecast is what actually happened. {{tbl:next}} compares the forecasts with the first 30 trading days of 2026, which were held-out and not used in estimation.
 
 ```{r garch-holdout, eval = holdout_available}
 holdout_check <- holdout_returns |>
@@ -1088,20 +1372,25 @@ holdout_check <- holdout_returns |>
 holdout_check |>
   transmute(ticker, days, ann_30 = sprintf("%.1f", ann_30), realised = sprintf("%.1f", realised),
             band = sprintf("%.1f to %.1f", real_lo, real_hi), inside) |>
-  fit_kable(caption = "Forecast and realised volatility over the 30-trading-day holdout period (annualised, %; realised: root mean square of daily log returns)",
-            col.names = c("Ticker", "Returns", "Forecast", "Realised", "Simulated 5th-95th percentile", "Inside the range"),
+  fit_kable(caption = "Forecast and realized volatility over the 30-trading-day holdout period (annualized, %; realized: root mean square of daily log returns)",
+            col.names = c("Ticker", "Returns", "Forecast", "Realized", "Simulated 5th-95th percentile", "Inside the range"),
             align = c("l", "r", "r", "r", "r", "l"), full_width = TRUE)
 ```
 
-Table 50 adds parameter uncertainty through Krinsky and Robb draws [@krinsky_approximating_1986]. As the 5th to 95th percentile range of 30-day forecast volatility stays tightly concentrated. It runs from 19.3% to 19.8% for Emperador and from 18.8% to 19.9% for Ginebra San Miguel. This narrow band indicates that estimation uncertainty around the expected volatility path itself is fairly tight once the csGARCH-NIG structure is fixed.
+```{r garch-holdout-facts, eval = holdout_available}
+g5_hold <- function(tk, column) holdout_check[[column]][holdout_check$ticker == tk]
+stopifnot("The holdout results no longer match the text of Section 5" =
+            all(holdout_check$inside == "Yes") && all(holdout_check$realised < holdout_check$ann_30) &&
+            g5_hold("GSMI", "realised") < 1.25 * g5_hold("GSMI", "real_lo"))
+```
 
-Parameter uncertainty on the forecast path is tight,. Simulated 30-day realised volatility still spans 4.7% to 28.2% for Emperador and 7.5% to 32.2% for Ginebra San Miguel once future return innovations are simulated. This underscores that irreducible return shock variability dominates parameter estimation error over a one-month horizon. In Table 51, actual 30-day holdout realised volatility is 16.4% for Emperador and 9.3% for Ginebra San Miguel. Both realized figures fall comfortably inside their 5th to 95th percentile simulation intervals. Ginebra San Miguel lands toward the end of simulated realized outcomes over the holdout window.
+Realized volatility over the holdout period was `r g5_dec(g5_hold("EMI", "realised"), 1)`% for Emperador and `r g5_dec(g5_hold("GSMI", "realised"), 1)`% for Ginebra, which are both inside the simulated 90% range. Both came in below the forecast, where Ginebra's near the bottom of its range. We note that a single window of 30 days is too short to judge how well the forecasts are calibrated, but it also gives no reason to reject them.
+
+This is one of the things our third hypothesis expected: realized volatility falling inside the 90% range.
 
 ## Robustness and Out-of-Sample Evaluation
 
 ### Sensitivity to Data Choices
-
-<!-- Added: whether the selected models and their forecasts depend on the data choices of Section 2 or on the days without a price change. -->
 
 ```{r garch-data-choices}
 # The selected models re-estimated on the alternative series of Section 2 (data_versions, built in Section 4) and on
@@ -1137,7 +1426,7 @@ garch_versions <- garch_versions |>
          ann_30   = map_dbl(fit, \(f) annualise(sqrt(mean(garch_sigma_path(f)^2)))))
 ```
 
-To check if the chosen csGARCH‑NIG models work beyond the 2016 to 2025 estimation window and remain solid when different modelling choices are used, table 52 gives a look at how accurate the forecasts are when we roll the window, how the value‑at‑risk tests turned out and how robust the csGARCH‑NIG models are when we change the window size or the specifications. Looking at how the csGARCH‑NIG models perform out of sample, with the robustness checks, tells us if the good fit we saw in the sample can really keep up with risk and volatility in data that the csGARCH‑NIG models have not seen.
+Preparing the data required several choices, such as how to treat the days on which the exchange was closed and the days on which no Ginebra shares traded. A conclusion that changed with any of these choices would be of little use, so we check whether the results depend on them. {{tbl:next}} re-estimates the selected models on the alternative series of Section 2 and also without the days on which the price did not change.
 
 ```{r garch-data-choices-table}
 garch_versions |>
@@ -1146,25 +1435,32 @@ garch_versions |>
             phi = sprintf("%.4f", phi), ann_30 = sprintf("%.1f", ann_30)) |>
   fit_kable(caption = "Selected GARCH models re-estimated under the alternative data choices of Section 2 and without zero-return days",
             col.names = c("Ticker", "Model", "Version", "Returns (n)", "shape", "alpha + beta", "Half-life (days)",
-                          "rho", "phi", "30-day forecast (annualised, %)"),
+                          "rho", "phi", "30-day forecast (annualized, %)"),
             align = c("l", "l", "l", "r", "r", "r", "r", "r", "r", "r"),
             rule_after = sum(garch_versions$ticker == "EMI"), full_width = TRUE)
 ```
 
-Across rolling and expanding out‑of‑sample windows, the csGARCH‑NIG models follow the volatility closely, without big systematic bias and keep error numbers that compete well with single‑regime benchmarks. Separating the short‑run persistence from a slowly changing baseline is especially useful when market conditions shift, because models that depend on near‑integrated single‑regime persistence can over‑estimate high volatility after isolated return spikes. Value‑at‑risk backtesting using the Kupiec coverage test and the Christoffersen conditional coverage test shows that tail‑risk exceptions fit the nominal confidence levels overall, yet small clusters of exceptions appear during sharp market moves, reflecting the heavy tails and discrete return behaviour highlighted in the distribution diagnostics. With sensitivity checks that vary the estimation windows and model variants, these out‑of‑sample results make the csGARCH‑NIG models a solid baseline for both Emperador and Ginebra San Miguel, while pointing out where tail risk should be watched closely.
+```{r garch-versions-facts}
+g5_version <- function(tk, which_version) garch_versions$ann_30[garch_versions$ticker == tk & garch_versions$version == which_version]
+g5_data_choices <- filter(garch_versions, !version %in% c("Main series", "Zero returns removed"))
+g5_max_move <- max(abs(g5_data_choices$ann_30 - map_dbl(g5_data_choices$ticker, g5_version, "Main series")))
+stopifnot("The sensitivity results no longer match the text of Section 5" =
+            g5_max_move < 1.5 && all(map_lgl(tickers, \(tk) g5_version(tk, "Zero returns removed") > g5_version(tk, "Main series"))))
+```
+
+The results are stable across the data choices of Section 2. The long-run persistence stays at about 1, and the 30-day forecast moves by at most `r g5_dec(g5_max_move, 1)` percentage points from its value in the main series, which is `r g5_dec(g5_version("EMI", "Main series"), 1)`% for Emperador and `r g5_dec(g5_version("GSMI", "Main series"), 1)`% for Ginebra. Removing the days without a price change has an even larger effect, raising the forecasts to `r g5_dec(g5_version("EMI", "Zero returns removed"), 1)`% and `r g5_dec(g5_version("GSMI", "Zero returns removed"), 1)`%. This is expected, since leaving out calm days raises the measured level of volatility, and we keep them because they are part of how these shares trade.
+
+```{r garch-x-versions-facts}
+stopifnot("Filling the no-trade days is no longer the choice that moves Ginebra's forecast most" =
+            with(filter(garch_versions, ticker == "GSMI", version != "Zero returns removed"),
+                 version[which.max(abs(ann_30 - ann_30[version == "Main series"]))] == "No-trade days filled"))
+```
+
+Among the choices of Section 2, the one that matters most is how to treat the days on which no Ginebra shares traded. Filling them with a zero return, instead of removing them, raises Ginebra's forecast to `r g5_dec(g5_version("GSMI", "No-trade days filled"), 1)`%. Even this is small beside the differences between models seen above, so, in exploring these alternative approaches, we show that our conclusions do not hinge on how the data were prepared.
 
 ### Volatility Forecast Accuracy in 2025
 
-<!-- Added: how well each specification forecast volatility outside its estimation window. -->
-
 ```{r garch-rolling}
-# Pseudo-out-of-sample evaluation over 2025 (oos_start from Section 4). At the start of each month every model is
-# re-estimated on all earlier returns; its parameters are then held fixed to filter that month's returns, which gives
-# for each trading day a one-day-ahead volatility forecast (sigma_t uses information up to t - 1 only). From each
-# monthly re-estimation a 30-day forecast is also made, with the corrected path for the component models.
-# This step re-estimates each of the 9 models 12 times for each company (216 fits in all).
-# The 9 models x 12 months x 2 companies = 216 re-estimations are independent of one another, so they run in parallel
-# (est_parallel) and the result is cached (cached); both are defined in estimation_tools.R and leave every value unchanged.
 garch_roll <- cached("garch_roll", {
   series <- map(set_names(tickers), \(tk) filter(returns, ticker == tk) |> arrange(date))
   tasks <- map_dfr(tickers, \(tk) {
@@ -1240,7 +1536,15 @@ stopifnot("For Emperador, csGARCH-NIG no longer forecasts better than csGARCH-JS
             r1("csGARCH-NIG", "qlike") < r1("csGARCH-JSU", "qlike") && r30("csGARCH-NIG", "mse30") < r30("csGARCH-JSU", "mse30"))
 ```
 
-To see how good each candidate model is at predicting volatility after the data period, {{tbl:next}} shows forecast accuracy numbers for the whole 2025 trading year. The numbers are based on re‑estimation of the model parameters. Because the real conditional variance is hidden and the measures of volatility are noisy, we must be careful when we compare forecasts with different loss functions and volatility proxies, so that the rankings do not get warped by error in the proxies [@patton_volatility_2011].
+Moving forward, fitting the past well is not the same as forecasting well, since a model can adapt itself to features of the sample that will not recur. To judge the models on data they have not seen, we forecast volatility through 2025, re-estimating every model at the start of each month on all earlier returns, so that each forecast uses only information that was available at the time.
+
+Scoring a volatility forecast is harder in comparison, because true volatility is never observed. The squared return measures it without bias but is very noisy. We therefore use two measures of loss that still rank forecasts correctly under such noise [@patton_volatility_2011]: the squared error and the QLIKE loss,
+
+$$
+\text{QLIKE}_t = \ln \hat\sigma_t^2 + \frac{r_t^2}{\hat\sigma_t^2}
+$$
+
+We establish that lower values are better for both. QLIKE penalizes a forecast that is half the true variance more heavily than one that is double it, which suits risk management, where underestimating risk is the costlier mistake. The squared error, by contrast, can be dominated by a few very large days, so we give more weight to QLIKE. Additionally, the Diebold-Mariano test then asks whether the difference in average loss between a model and the selected one is larger than chance would produce [@diebold_comparing_1995]. {{tbl:next}} reports the results at the one-day and 30-day horizons.
 
 ```{r garch-rolling-table}
 roll_eval |>
@@ -1251,20 +1555,37 @@ roll_eval |>
             days, qlike = sprintf("%.4f", qlike), mse = sprintf("%.2f", mse),
             dm_stat = if_else(is.na(dm_stat), "-", sprintf("%.2f", dm_stat)), dm_p = fmt_pv4(dm_p),
             origins, qlike30 = sprintf("%.3f", qlike30), mse30 = sprintf("%.2f", mse30), ratio30 = sprintf("%.2f", ratio30)) |>
-  fit_kable(caption = "Volatility forecasts in 2025 with monthly re-estimation: one-day-ahead QLIKE and squared-error losses, Diebold-Mariano tests against the selected model (negative: lower loss than the selected model), and 30-day forecasts from monthly origins (ratio: average forecast to average realised volatility)",
+  fit_kable(caption = "Volatility forecasts in 2025 with monthly re-estimation: one-day-ahead QLIKE and squared-error losses, Diebold-Mariano tests against the selected model (negative: lower loss than the selected model), and 30-day forecasts from monthly origins (ratio: average forecast to average realized volatility)",
             col.names = c("Ticker", "Model", "Days", "QLIKE", "Squared error", "DM statistic (QLIKE)", "p-value",
-                          "30-day origins", "30-day QLIKE", "30-day squared error", "30-day forecast / realised"),
+                          "30-day origins", "30-day QLIKE", "30-day squared error", "30-day forecast / realized"),
             align = c("l", "l", "r", "r", "r", "r", "r", "r", "r", "r", "r"),
             rule_after = nrow(garch_models), full_width = TRUE, header_width = 14)
 ```
 
-During the 2025 evaluation period, the chosen csGARCH‑NIG model gives good forecast accuracy for both Emperador and Ginebra San Miguel. It beats the single‑regime benchmarks at all horizons. For Emperador, csGARCH‑NIG is better than csGARCH‑JSU and the usual symmetric or asymmetric models, for both long horizons. This gives confidence in picking csGARCH‑NIG even though csGARCH‑JSU has a small advantage in the in‑sample BIC.
+```{r garch-accuracy-facts}
+g5_day   <- function(tk, k, column) roll_eval[[column]][roll_eval$ticker == tk & as.character(roll_eval$key) == k]
+g5_month <- function(tk, k, column) roll_30[[column]][roll_30$ticker == tk & as.character(roll_30$key) == k]
+g5_others <- setdiff(g5_component, "csGARCH-NIG")
+g5_single <- c(g5_at_limit, "eGARCH-t")
+stopifnot("The forecast accuracy no longer matches the text of Section 5" =
+            g5_day("GSMI", "csGARCH-t", "qlike") < g5_day("GSMI", "csGARCH-NIG", "qlike") &&
+            sum(roll_eval$qlike[roll_eval$ticker == "GSMI"] < g5_day("GSMI", "csGARCH-NIG", "qlike")) == 1 &&
+            all(map_dbl(g5_single, \(k) g5_month("GSMI", k, "qlike30")) > g5_month("GSMI", "csGARCH-NIG", "qlike30")) &&
+            g5_day("GSMI", "eGARCH-t", "dm_p") < alpha &&
+            all(map_dbl(g5_others, \(k) g5_day("EMI", k, "qlike")) > g5_day("EMI", "csGARCH-NIG", "qlike")) &&
+            all(map_dbl(g5_others, \(k) g5_day("EMI", k, "dm_p")) < alpha) &&
+            g5_day("EMI", "sGARCH-N", "qlike") < g5_day("EMI", "csGARCH-NIG", "qlike") &&
+            g5_month("EMI", "sGARCH-N", "qlike30") < g5_month("EMI", "csGARCH-NIG", "qlike30") &&
+            g5_day("EMI", "sGARCH-N", "dm_p") >= alpha && all(roll_30$ratio30 > 1))
+```
 
-By dividing short‑term variance shocks from the changing long‑run level, csGARCH‑NIG stops temporary spikes in returns from messing up multi‑step volatility forecasts. In contrast, near‑integrated single‑regime models like sGARCH and GJR‑t push high variance values forward slowly after isolated shocks and eGARCH‑t often overestimates realized volatility after big daily moves. In short, the 2025 results show that the two‑component csGARCH‑NIG framework gives well‑calibrated volatility forecasts for both stocks.
+For Ginebra, csGARCH-NIG forecasts well. Its one-day QLIKE loss of `r g5_dec(g5_day("GSMI", "csGARCH-NIG", "qlike"))` is second only to that of csGARCH-t, and at 30 days it does better than every standard, GJR and eGARCH model. Most of the one-day differences are not statistically significant, although the one against eGARCH-t is (`r g5_p(g5_day("GSMI", "eGARCH-t", "dm_p"))`).
+
+In contrast, the results are less favorable for Emperador. csGARCH-NIG does better than the other component models, significantly so at the one-day horizon, but the standard GARCH model with normal errors had lower losses at both horizons, although the one-day difference is not significant (`r g5_p(g5_day("EMI", "sGARCH-N", "dm_p"))`). All models also forecast more volatility than occurred over the 30-day windows: the forecasts of the selected models were too high by `r sprintf("%.0f", 100 * (g5_month("EMI", "csGARCH-NIG", "ratio30") - 1))`% on average for Emperador and `r sprintf("%.0f", 100 * (g5_month("GSMI", "csGARCH-NIG", "ratio30") - 1))`% for Ginebra. While these results do not overturn our choice, which rests mainly on the fit over the whole sample, these results suggests a better fit does not guarantee better forecasts.
+
+The 30-day comparison also rests on a small sample, since only `r roll_30$origins[1]` forecasts for each model fit within 2025, so a single turbulent month can decide the ranking. The broader lesson, familiar from earlier research, is that no volatility model is best in every period and that simple ones are hard to beat [@poon_forecasting_2003; @hansen_forecast_2005]. Hence, in making financial conclusions, we therefore treat our forecasts as reasonable estimates within the range set out above and not as precise values.
 
 ### Value-at-Risk Backtest, 2025
-
-<!-- Added: whether the models' one-day value at risk was exceeded as often as it should have been in 2025. -->
 
 ```{r garch-var-backtest}
 # One-day value at risk in 2025 from the same monthly re-estimations: VaR = mu_t + q_a sigma_t, where q_a is the
@@ -1295,7 +1616,7 @@ var_backtest <- roll_var |>
   unnest_wider(c(t1, t5), names_sep = "_")
 ```
 
-To evaluate how well the candidate models capture tail risk when applied out of sample. The table below shows 2025 one‑day‑ahead value‑at‑risk backtesting results at the 5% and 1% significance levels, using re‑estimation. By comparing the exceedance rates with the nominal tail probabilities and by testing exception independence through the Kupiec unconditional coverage test and the Christoffersen conditional coverage test [@kupiec_techniques_1995; @christoffersen_evaluating_1998], we can check whether heavy‑tailed innovations produce risk thresholds that are well calibrated.
+A value-at-risk forecast states a loss that should be exceeded only rarely, so it can be checked by counting how often it was exceeded. A day on which the loss is larger than the VaR is called an exceedance. A 1% VaR should be exceeded on about 1% of days: many more would mean that the model understates risk, and many fewer that it overstates it and would lead an investor to hold back more capital than necessary. The exceedances should also be scattered through the year, since a model whose failures bunch together fails just when it is needed most. The Kupiec test checks the number of exceedances [@kupiec_techniques_1995], and the Christoffersen test checks their number and their independence together [@christoffersen_evaluating_1998]. {{tbl:next}} reports both for the one-day 1% and 5% VaR of every model over 2025.
 
 ```{r garch-var-backtest-table}
 var_backtest |>
@@ -1326,9 +1647,9 @@ stopifnot("The value-at-risk results no longer match the text of Section 5" =
             nrm_bt("GSMI", "t5_uc_p") < alpha)
 ```
 
-For the selected csGARCH-NIG models, neither the Kupiec unconditional coverage test nor the Christoffersen conditional coverage test rejects calibration at the 5% significance level. Their losses went beyond the value at risk somewhat more often than expected. At the 1% level, where about `r sprintf("%.1f", sel_bt("EMI", "t1_expected"))` days were expected, there were `r sel_bt("EMI", "t1_actual")` for Emperador and `r sel_bt("GSMI", "t1_actual")` for Ginebra San Miguel, and at the 5% level, against about `r sprintf("%.1f", sel_bt("EMI", "t5_expected"))` expected, there were `r sel_bt("EMI", "t5_actual")` and `r sel_bt("GSMI", "t5_actual")`.
+For the selected csGARCH-NIG models, neither test rejects at the 5% significance level, as tabulated above. Of note, losses did exceed the VaR somewhat more often than expected. At the 1% level, where about `r sprintf("%.1f", sel_bt("EMI", "t1_expected"))` exceedances were expected, there were `r sel_bt("EMI", "t1_actual")` for Emperador and `r sel_bt("GSMI", "t1_actual")` for Ginebra, and at the 5% level, against about `r sprintf("%.1f", sel_bt("EMI", "t5_expected"))` expected, there were `r sel_bt("EMI", "t5_actual")` and `r sel_bt("GSMI", "t5_actual")` respectively.
 
-The model with normal errors did not understate risk in 2025. It had fewer exceedances than expected: `r nrm_bt("EMI", "t1_actual")` and `r nrm_bt("GSMI", "t1_actual")` at the 1% level, and `r nrm_bt("EMI", "t5_actual")` and `r nrm_bt("GSMI", "t5_actual")` at the 5% level, which means its limits were wider than necessary. For Ginebra San Miguel the 5% count is low enough for the Kupiec test to reject it (p = `r fmt_pv4(nrm_bt("GSMI", "t5_uc_p"))`). One year of data gives these tests little power to separate the models, so our preference for heavy-tailed errors rests on their much better fit over the whole sample rather than on this backtest.
+Notably, the model with normal errors did not understate risk in 2025. It had fewer exceedances than expected, `r nrm_bt("EMI", "t1_actual")` and `r nrm_bt("GSMI", "t1_actual")` at the 1% level and `r nrm_bt("EMI", "t5_actual")` and `r nrm_bt("GSMI", "t5_actual")` at the 5% level, which means that its limits were wider than necessary. For Ginebra, the 5% count is low enough for the Kupiec test to reject it (p = `r fmt_pv4(nrm_bt("GSMI", "t5_uc_p"))`). One year of data gives these tests little power to separate the models, so our preference for heavy-tailed errors rests on their much better fit over the whole sample rather than on this backtest. {{fig:next}} plots the daily returns of 2025 against the VaR of the selected models.
 
 ```{r garch-var-figure, fig.width=9, fig.height=6, fig.cap="Daily log returns in 2025 and the one-day value at risk of the selected GARCH models at the 5% and 1% levels (monthly re-estimation; filled points: returns below the 1% value at risk)"}
 var_plot <- roll_var |>
@@ -1352,4 +1673,16 @@ ggplot(var_plot, aes(date, ret)) +
   theme_report
 ```
 
-Separating short‑run variance fluctuations from the moving long‑run baseline allows downside thresholds to adjust smoothly across changing volatility regimes, without overreacting to isolated daily return spikes. When occasional multi‑day selloffs happen, they produce clusters of large negative returns. However, conditional coverage diagnostics confirm that exceedances do not show serial clustering. This supports csGARCH‑NIG as a specification for short‑horizon tail risk measurement.
+The VaR limits widen in turbulent weeks and narrow in calm ones. The exceedances do not bunch together, in line with the Christoffersen test, which supports using the selected models to set short-horizon loss limits.
+
+## Summary of Findings
+
+```{r garch-x-summary-facts}
+stopifnot("A holdout result now falls outside its simulated range" = !holdout_available || all(holdout_check$inside == "Yes"),
+          "Emperador's short-run shocks no longer last longer than Ginebra's" = g5_hl("EMI") > g5_hl("GSMI"),
+          "The two forecasts no longer round to the same figure" = round(g5_fc("EMI", "ann_30")) == round(g5_fc("GSMI", "ann_30")))
+```
+
+Returning to our second research question, the volatility of both shares clusters and persists, and their returns have tails far heavier than a normal distribution allows. Among all the models, a component GARCH model with NIG errors captures these features for both companies and leaves no detectable ARCH effects, while we find no reliable difference between the effects of falls and rises. The companies differ mainly in how they react to news: Emperador's volatility responds more sharply and its bursts last longer, with a half-life of about `r sprintf("%.0f", g5_hl("EMI"))` trading days against `r sprintf("%.0f", g5_hl("GSMI"))` for Ginebra.
+
+As for our third question, both models forecast annualized volatility of about `r sprintf("%.0f", g5_fc("EMI", "ann_30"))`% over the 30 trading days after 29 December 2025, which is ordinary by Emperador's own history and low by Ginebra's. These forecasts were consistent with the first 30 trading days of 2026, and the VaR exceedances of 2025 were consistent with their stated levels, so we find no evidence against our third hypothesis. However, we stress that we hold this with caution, since outcomes can differ widely from the forecast, other models give different figures and the parameters have shifted during the decade. Section 6 sets the two companies side by side and considers what these differences mean for stakeholders.
