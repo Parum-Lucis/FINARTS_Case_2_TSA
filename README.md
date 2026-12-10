@@ -27,9 +27,56 @@ This report examines how the returns of Emperador Inc. (EMI) and Ginebra San Mig
 | [`Case_Study_Report_ilovepdf_conversion.docx`](Case_Study_Report_ilovepdf_conversion.docx) | Word version, converted from the PDF with iLovePDF |
 | [`Case_Study_Report_knitted.docx`](Case_Study_Report_knitted.docx) | Word version, built directly from the R Markdown source |
 | [`report/`](report) | R Markdown source |
-| [`data/`](data) | Raw price data and processed returns |
+| [`data/`](data) | Raw price data and processed returns, described under [Data](#data) |
 
 The `output/` folder holds the copies written each time the report is knitted.
+
+## Data
+
+All prices are for shares listed on the Philippine Stock Exchange (PSE), in Philippine pesos (PHP).
+
+### Raw files (`data/raw`)
+
+Exports of daily price history from LSEG Workspace, one Excel file per company: the main files downloaded on 28 November 2026, the holdout files on 7 December 2026. The report reads them as exported; they are not edited by hand.
+
+| File | Company | Instrument code | Window | Notes |
+|---|---|---|---|---|
+| `EMI_Dec2015_Dec2025.xlsx` | Emperador Inc. | EMI.PS | 1 Dec 2015 to 31 Dec 2025 | Daily, PHP. |
+| `GSMI_Dec2015_Dec2025.xlsx` | Ginebra San Miguel Inc. | GSMI.PS | 15 Dec 2015 to 31 Dec 2025 | Daily, PHP. Prices adjusted backwards for special cash dividends (Section 2 of the report). |
+| `EMI_Dec2025_Mar2026.xlsx` | Emperador Inc. | EMI.PS | 1 Dec 2025 to 31 Mar 2026 | Daily, PHP. Holdout period: only the first 30 trading days of 2026 are used, to check the volatility forecast. |
+| `GSMI_Dec2025_Mar2026.xlsx` | Ginebra San Miguel Inc. | GSMI.PS | 1 Dec 2025 to 31 Mar 2026 | Daily, PHP. Holdout period, as for EMI. Prices on the same adjusted basis as the main file (their December 2025 returns match it). |
+
+Each export has a block of summary statistics at the top; the price table starts at the row whose first cell is `Exchange Date`. In the main files its columns are Exchange Date (Excel day number), Close, Net, %Chg, Open, Low, High, Volume, Turnover - PHP and Flow; the holdout files have only Exchange Date, Close, Open, Low, High and Volume. The report finds each column by its header.
+
+### Processed files (`data/processed`)
+
+Exported from an earlier run of the report. The report itself reads only the raw files, so knitting does not rewrite these. Rows on dates without trading (market closures, rows copied over closures, and Ginebra's days without a trade) are removed, as described in Section 2.
+
+`prices_daily.csv`: one row per company and trading day, 1 December 2015 (EMI) or 16 December 2015 (GSMI) to 29 December 2025.
+
+| Column | Meaning |
+|---|---|
+| `ticker` | EMI or GSMI |
+| `date` | Exchange date (YYYY-MM-DD) |
+| `close_php` | Closing price, PHP per share (GSMI adjusted for special cash dividends, as exported) |
+| `volume_shares` | Shares traded that day |
+| `value_traded_php` | Peso value traded that day |
+
+`returns_daily.csv`: one row per company and trading day, 4 January 2016 to 29 December 2025 (the estimation sample).
+
+| Column | Meaning |
+|---|---|
+| `ticker` | EMI or GSMI |
+| `date` | Exchange date of the return |
+| `previous_date` | Date of the previous close used |
+| `log_return_pct` | 100 × (ln close on `date` − ln close on `previous_date`) |
+| `trading_days_covered` | PSE trading days the return spans (more than 1 after a day without a trade) |
+
+`holdout_returns_2026.csv`: same columns as `returns_daily.csv`, for the first 30 PSE trading days of 2026 (2 January to 12 February 2026). Not used to estimate any model.
+
+### Cache (`data/processed/cache`)
+
+Written by `report/estimation_tools.R` when the report is knitted: the results of the slow model-estimation steps in Section 5 (the GARCH fits, the monthly re-estimations of 2025 and the Monte Carlo runs), one `.rds` file each. A stored result is reused only while the code and the data it depends on are unchanged, so the first knit estimates and later knits only build the text, tables and figures. The folder can be deleted at any time; the next knit recreates it. It is not tracked by git. `REPORT_CACHE=refresh` forces a new estimate and `REPORT_WORKERS=1` runs the fits one after another instead of in parallel.
 
 ## How to read the source
 
