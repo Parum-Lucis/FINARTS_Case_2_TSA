@@ -2,11 +2,274 @@
 
 <!-- Case brief IV.B: discuss what the results may mean for investors or risk managers; identify limitations of the data, model assumptions and forecasts; separate statistical evidence from economic importance; do not present forecasts as certain outcomes or investment advice. -->
 
+```{r section-7-colours}
+set_section_colours("conclusion")
+```
+
 Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+## Stakeholder Insights and Relevance
 
-Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis et quasi architecto beatae vitae dicta sunt explicabo.
+### Risk in Pesos
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod what the forecasts mean for PHP 100,000 held in each share.
+
+```{r conclusion-peso-table}
+stake <- 100000
+# a loss of L percent in log-return terms, in pesos on the stake
+peso_loss <- function(L) stake * (1 - exp(-L / 100))
+php <- function(x) paste("PHP", formatC(round(x), format = "d", big.mark = ","))
+ctx <- function(tk, column) context[[column]][context$ticker == tk]
+
+peso_rows <- tibble(measure = c(
+  "Next day: loss exceeded 1 time in 20", "Next day: loss exceeded 1 time in 100",
+  "Next 30 trading days: loss exceeded 1 time in 20", "Next 30 trading days: loss exceeded 1 time in 100",
+  "Next 30 trading days: average loss in the worst 1 in 100",
+  "Past 30-day periods, 2016-2025: loss exceeded 1 time in 20", "Past 30-day periods, 2016-2025: loss exceeded 1 time in 100"))
+for (tk in tickers) {
+  peso_rows[[tk]] <- map_chr(c("var5_1", "var1_1", "var5_30", "var1_30", "es1_30", "h_var5", "h_var1"),
+                             \(column) php(peso_loss(ctx(tk, column))))
+}
+peso_rows |>
+  fit_kable(caption = "Possible losses on PHP 100,000 held in each share (selected GARCH models from 29 December 2025; trading costs not included)",
+            col.names = c("Measure", company_cols), align = c("l", "r", "r"), rule_after = c(2, 5), full_width = TRUE)
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{fig:next}} excepteur sint occaecat the range of values the same PHP 100,000 could have after 30 trading days.
+
+```{r conclusion-peso-plot, fig.width=9, fig.height=4, fig.cap="Value of PHP 100,000 after 30 trading days in 10,000 simulated paths of each selected model (dashed line: starting value; solid line: value that 1 path in 20 falls below; the most extreme 1% of paths lie beyond the axis)"}
+sim_value <- map_dfr(tickers, \(tk) tibble(ticker = tk, value = stake * exp(colSums(garch_sim[[tk]]$series) / 100))) |>
+  mutate(series = factor(company_labels[ticker], levels = company_labels))
+value_floor <- tibble(ticker = tickers) |>
+  mutate(floor  = map_dbl(ticker, \(tk) stake - peso_loss(ctx(tk, "var5_30"))),
+         series = factor(company_labels[ticker], levels = company_labels))
+value_axis <- quantile(sim_value$value, c(0.005, 0.995), names = FALSE)
+
+ggplot(sim_value, aes(value, fill = series)) +
+  geom_histogram(binwidth = 1000, colour = "white", linewidth = 0.2) +
+  geom_vline(xintercept = stake, linetype = "dashed", colour = "grey20", linewidth = 0.5) +
+  geom_vline(data = value_floor, aes(xintercept = floor), colour = "grey10", linewidth = 0.8) +
+  geom_text(data = value_floor, aes(x = floor, y = Inf, label = paste0("1 in 20 below\n", php(floor))),
+            inherit.aes = FALSE, hjust = 1.08, vjust = 1.4, size = 3.3, colour = "grey15", lineheight = 1) +
+  facet_wrap(~ series, ncol = 2) +
+  coord_cartesian(xlim = value_axis) +
+  scale_fill_manual(values = company_colours, guide = "none") +
+  scale_x_continuous(labels = \(v) paste0(round(v / 1000), "k")) +
+  labs(title = "Where PHP 100,000 could end up after 30 trading days", x = "Value after 30 trading days (PHP)", y = "Simulated paths") +
+  theme_report
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+### Holding Both Shares
+
+<!-- Writer: this is an illustration of how risk combines, not a recommendation to buy either share. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next}} sed do eiusmod how the forecast volatility changes as money is moved between the two shares.
+
+```{r conclusion-mix-plot, fig.width=9, fig.height=4, fig.cap="Forecast 30-day volatility of a mix of the two shares (annualised, percent; solid: with the correlation of daily returns observed in 2016 to 2025; dashed: if the two shares always moved together)"}
+# volatility of a mix with share w in Emperador, from the two 30-day forecasts and a constant correlation r
+s_emi  <- forecast_30$ann_30[forecast_30$ticker == "EMI"]
+s_gsmi <- forecast_30$ann_30[forecast_30$ticker == "GSMI"]
+rho    <- co$cor_ret
+mix_vol <- function(w, r = rho) sqrt(w^2 * s_emi^2 + (1 - w)^2 * s_gsmi^2 + 2 * w * (1 - w) * r * s_emi * s_gsmi)
+w_low   <- min(max((s_gsmi^2 - rho * s_emi * s_gsmi) / (s_emi^2 + s_gsmi^2 - 2 * rho * s_emi * s_gsmi), 0), 1)
+
+observed_label <- sprintf("As observed (correlation %.2f)", rho)
+lockstep_label <- "If they always moved together"
+mix_curve <- bind_rows(
+  tibble(w = seq(0, 1, 0.01), vol = mix_vol(w), case = observed_label),
+  tibble(w = seq(0, 1, 0.01), vol = mix_vol(w, 1), case = lockstep_label)) |>
+  mutate(case = factor(case, levels = c(observed_label, lockstep_label)))
+mix_points <- tibble(w = c(0, 0.5, 1), vol = mix_vol(w), label = c("Ginebra only", "Half in each", "Emperador only"))
+
+ggplot(mix_curve, aes(100 * w, vol)) +
+  geom_line(aes(colour = case, linetype = case), linewidth = 1) +
+  geom_point(data = mix_points, size = 3, colour = company_colours[[1]]) +
+  # the two ends are labelled above the lines and the middle below, so no label sits on a line
+  geom_text(data = mix_points, aes(label = sprintf("%s: %.1f%%", label, vol), hjust = c(0, 0.5, 1), vjust = c(-1.3, 2.2, -1.3)),
+            size = 3.4, colour = "grey15") +
+  scale_colour_manual(values = setNames(c(company_colours[[1]], "grey45"), c(observed_label, lockstep_label)), name = NULL) +
+  scale_linetype_manual(values = setNames(c("solid", "dashed"), c(observed_label, lockstep_label)), name = NULL) +
+  scale_y_continuous(limits = c(0, max(mix_curve$vol) * 1.12), expand = expansion(mult = c(0, 0))) +
+  scale_x_continuous(breaks = seq(0, 100, 25), labels = \(v) paste0(v, "%")) +
+  labs(title = "Splitting money between the two shares", x = "Share of money in Emperador (the rest in Ginebra)",
+       y = "Forecast volatility (annualised, %)") +
+  theme_report
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{tbl:next}} excepteur sint occaecat the same comparison against what happened in the past.
+
+```{r conclusion-mix-table}
+past_pairs <- paired
+future_pairs <- if (holdout_available) {
+  holdout_returns |> select(ticker, date, ret) |> pivot_wider(names_from = ticker, values_from = ret) |> drop_na()
+} else NULL
+
+mixes <- tibble(mix = c("Emperador only", "Half in each", "Ginebra only", sprintf("Lowest-risk mix (%.0f%% Emperador)", 100 * w_low)),
+                w = c(1, 0.5, 0, w_low)) |>
+  mutate(forecast = mix_vol(w),
+         past     = map_dbl(w, \(x) annualise(sd(x * past_pairs$EMI + (1 - x) * past_pairs$GSMI))),
+         later    = map_dbl(w, \(x) if (is.null(future_pairs)) NA_real_ else
+           annualise(sqrt(mean((x * future_pairs$EMI + (1 - x) * future_pairs$GSMI)^2)))))
+
+# the text and tables describe mixing as lowering risk; stop if that no longer holds
+stopifnot("Mixing the two shares no longer lowers forecast volatility" = mix_vol(0.5) < min(s_emi, s_gsmi))
+
+mixes |>
+  transmute(mix, forecast = sprintf("%.1f", forecast), past = sprintf("%.1f", past),
+            later = if_else(is.na(later), "-", sprintf("%.1f", later))) |>
+  fit_kable(caption = "Volatility of each share and of mixes of the two (annualised, percent; daily rebalancing assumed, no trading costs)",
+            col.names = c("Holding", "Forecast, next 30 days", "Actual, 2016-2025", "Actual, first 30 days of 2026"),
+            align = c("l", "r", "r", "r"), full_width = TRUE)
+```
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+
+## Statistical Evidence and Economic Importance
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod which findings are large enough to matter in practice.
+
+```{r conclusion-evidence-table}
+explained <- set_names(selected_summary$explained, selected_summary$ticker)
+robust_p  <- function(tk) sel_coef(tk, "ols_p")
+beats     <- sum(abs(econ$next_10) > cost_after)                    # forecast 10-day changes larger than the trading cost
+vol_band  <- map(set_names(tickers), \(tk) annualise(quantile(garch_std$sigma[garch_std$ticker == tk], c(0.05, 0.95), names = FALSE)))
+big_moves <- set_names(resid_dist$beyond3, resid_dist$ticker)      # % of days beyond 3 standard deviations (Section 4)
+
+stopifnot("The evidence table of Section 7 no longer matches the results" =
+            all(map_dbl(tickers, robust_p) < alpha) && all(arch_tests$p < alpha) && all(garch_asym$asym_p >= alpha) &&
+            all(lr_t_vs_normal > qchisq(0.999, 2)) && all(big_moves > 3 * normal_beyond3))
+
+tibble::tribble(
+  ~question, ~statistics, ~size, ~reading,
+  "Does yesterday's return help predict today's?",
+    sprintf("Yes (robust p = %s and %s)", fmt_pv4(robust_p("EMI")), fmt_pv4(robust_p("GSMI"))),
+    sprintf("Explains %.1f%% and %.1f%% of daily movements", explained[["EMI"]], explained[["GSMI"]]),
+    "Real but small",
+  "Is the pattern worth trading on?",
+    sprintf("2025 forecasts not clearly better than predicting no change (p = %s and %s)", fmt_pv4(oos_of("EMI", "dm_p")), fmt_pv4(oos_of("GSMI", "dm_p"))),
+    sprintf("Predicted 10-day change beats the %.2f%% trading cost in %d of %d cases tested", cost_after, beats, nrow(econ)),
+    if (beats == 0) "Not after costs" else "Rarely after costs",
+  "Does risk change over time?",
+    "Yes (ARCH-LM p < 0.0001 for both)",
+    sprintf("Volatility mostly between %.0f%% and %.0f%% (Emperador), %.0f%% and %.0f%% (Ginebra)", vol_band$EMI[1], vol_band$EMI[2], vol_band$GSMI[1], vol_band$GSMI[2]),
+    "Large: risk limits should move with it",
+  "Are extreme days more common than a normal curve allows?",
+    "Yes: heavy-tailed errors fit far better",
+    sprintf("Very large moves on %.1f%% and %.1f%% of days; a normal curve allows %.1f%%", big_moves[["EMI"]], big_moves[["GSMI"]], normal_beyond3),
+    "Matters when setting loss limits",
+  "Do falls raise volatility more than rises?",
+    "No significant difference",
+    "No separate adjustment needed after a fall",
+    "No evidence of an effect",
+  "Do the two shares move together?",
+    sprintf("Barely (correlation %.2f)", rho),
+    sprintf("Half in each: forecast volatility %.1f%% against %.1f%% and %.1f%% alone", mix_vol(0.5), s_emi, s_gsmi),
+    "Large: mixing lowers risk"
+) |>
+  fit_kable(caption = "Statistical evidence set against practical importance (figures given for Emperador, then Ginebra)",
+            col.names = c("Question", "Statistical evidence", "Size in practice", "Reading"),
+            align = c("l", "l", "l", "l"), rule_after = 1:5, full_width = TRUE)
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{fig:next}} excepteur sint occaecat the predictable part of returns set against the cost of trading.
+
+```{r conclusion-cost-plot, fig.width=9, fig.height=3.4, fig.cap="Size of the change in expected return over the next 10 trading days after a move today, from the selected ARIMA models, against the cost of buying and selling once (dashed: from July 2025; dotted: before July 2025)"}
+cost_view <- econ |>
+  mutate(series = factor(company_labels[ticker], levels = company_labels),
+         size   = abs(next_10),
+         after_move = factor(if_else(move_label == "Large move", "After a 5% move", "After a typical move"),
+                             levels = c("After a typical move", "After a 5% move")))
+
+ggplot(cost_view, aes(size, after_move, colour = series, shape = series)) +
+  geom_vline(xintercept = cost_after, linetype = "dashed", colour = "grey20", linewidth = 0.5) +
+  geom_vline(xintercept = cost_before, linetype = "dotted", colour = "grey35", linewidth = 0.6) +
+  geom_point(size = 3.6, position = position_dodge(width = 0.55)) +
+  geom_text(aes(label = sprintf("%.2f%%", size)), position = position_dodge(width = 0.55), hjust = 1.35, size = 3.3,
+            colour = "grey15", show.legend = FALSE) +
+  annotate("text", x = cost_after, y = 2.5, label = sprintf("Cost from July 2025: %.2f%%", cost_after), hjust = -0.04, size = 3.2, colour = "grey20") +
+  annotate("text", x = cost_before, y = 1.5, label = sprintf("Before: %.2f%%", cost_before), hjust = -0.08, size = 3.2, colour = "grey20") +
+  scale_colour_manual(values = company_colours, name = NULL) +
+  scale_shape_manual(values = setNames(c(16, 17), company_labels), name = NULL) +
+  scale_x_continuous(limits = c(0, max(cost_before, cost_view$size) * 1.15), expand = expansion(mult = c(0.01, 0))) +
+  labs(title = "Predictable change against trading cost", x = "Percent of the amount traded", y = NULL) +
+  theme_report
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+## Hypothesis Scorecard
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod the three hypotheses of Section 1 against what we found.
+
+```{r conclusion-scorecard}
+selected_backtest <- map_dfr(tickers, \(tk) backtest(tk))
+backtest_min_p <- min(unlist(selected_backtest[c("t1_uc_p", "t5_uc_p", "t1_cc_p", "t5_cc_p")]))
+inside_range   <- holdout_available && all(holdout_check$inside == "Yes")
+
+stopifnot("The hypothesis verdicts of Section 7 no longer match the results" =
+            all(return_lb$p < alpha) && backtest_min_p >= alpha && (!holdout_available || inside_range))
+
+tibble::tribble(
+  ~hypothesis, ~expected, ~found, ~verdict,
+  "1. Returns are serially uncorrelated, so past returns carry no information of economic value",
+    "Not rejected in economic terms",
+    sprintf("Correlation is detectable (Ljung-Box p < 0.0001) but explains at most %.1f%% of daily movements; the predicted change beats trading costs in %d of %d cases", max(explained), beats, nrow(econ)),
+    if (beats == 0) "As expected: rejected statistically, not economically" else "Largely as expected: weak, rarely worth the cost",
+  "2. The conditional variance is constant and the errors are normal",
+    "Rejected",
+    "Volatility clusters and persists, heavy-tailed errors fit far better, and no significant asymmetry was found",
+    "As expected: rejected",
+  "3. The forecasts are well calibrated",
+    "Not rejected",
+    sprintf("%s2025 value-at-risk counts pass every test at the 5%% level (smallest p = %.2f)", if (holdout_available) "Volatility in early 2026 fell inside the forecast range for both; " else "", backtest_min_p),
+    "As expected: not rejected, on limited evidence"
+) |>
+  fit_kable(caption = "The three hypotheses of Section 1 and what the analysis found",
+            col.names = c("Null hypothesis", "We expected", "We found", "Verdict"),
+            align = c("l", "l", "l", "l"), rule_after = 1:2, full_width = TRUE)
+```
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
+
+## Limitations
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod the main limits of the data, the models and the forecasts.
+
+```{r conclusion-limitations-table}
+unchanged <- map_dbl(set_names(tickers), \(tk) 100 * mean(ret_of(tk) == 0))
+multi_day <- sum(returns$span[returns$ticker == "GSMI"] > 1)
+
+tibble::tribble(
+  ~area, ~limitation, ~effect,
+  "Data", sprintf("Closing prices do not change on %.0f%% (Emperador) and %.0f%% (Ginebra) of days", unchanged[["EMI"]], unchanged[["GSMI"]]),
+    "Part of the day-to-day pattern may come from infrequent trading",
+  "Data", sprintf("%d of Ginebra's returns span more than one day because it did not trade", multi_day),
+    "Short-run patterns are slightly blurred",
+  "Data", "Two companies, one industry, one market", "The results should not be carried over to other shares",
+  "Model", sprintf("The ARIMA coefficient is assumed constant, but Emperador's changed between halves (p = %s)", fmt_pv4(stability_tests$p[stability_tests$ticker == "EMI"])),
+    "Emperador's pattern may not continue",
+  "Model", "The long-run part of volatility in the GARCH models never fades (persistence about 1)",
+    "A lasting change in risk is carried forward; long horizons are less reliable",
+  "Model", "Parameters and error distributions are estimated from the past",
+    "A new tax, policy or ownership change is not anticipated",
+  "Forecast", sprintf("30-day volatility could plausibly be anywhere from %.0f%% to %.0f%% (Emperador) or %.0f%% to %.0f%% (Ginebra)", ctx("EMI", "real_lo"), ctx("EMI", "real_hi"), ctx("GSMI", "real_lo"), ctx("GSMI", "real_hi")),
+    "The forecast is a central estimate, not a promise",
+  "Forecast", "Tested out of sample on 2025 and on one 30-day window of 2026", "Passing these tests is limited evidence",
+  "Mix of shares", "Assumes a constant correlation, daily rebalancing and no costs", "An illustration only, not investment advice"
+) |>
+  fit_kable(caption = "Main limitations and what they mean for the conclusions",
+            col.names = c("Area", "Limitation", "What it means"), align = c("l", "l", "l"), rule_after = 1:8,
+            full_width = TRUE)
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+
+## Conclusion
+
+<!-- Writer: answer the title question; state that forecasts are uncertain and that nothing here is investment advice. -->
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
 
 Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.
-

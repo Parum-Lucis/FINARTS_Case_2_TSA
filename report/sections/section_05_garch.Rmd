@@ -4,7 +4,7 @@
 set_section_colours("garch")
 ```
 
-In this section, we evaluate if the conditional variance for Emperador and Ginebra from 2016 to 2025 has been changing over time and fit a volatility forecasting model. First, we visually examine squared ARIMA residuals for clusters, and run formal ARCH tests. Second, for each firm, we estimate nine candidate GARCH-family specs with symmetric, asymmetric, and component variance structures using different error assumptions including Normal, Student-t, skewed Student-t, normal inverse Gaussian (NIG), and Johnson’s Su (JSU) errors [@chen_2023], compare each model by looking at fit, estimated parameter values and residuals, and run each model's forecast of 30-trading day volatility beginning Dec. 29, 2025.
+In this section, we evaluate if the conditional variance for Emperador and Ginebra from 2016 to 2025 has been changing over time and fit a volatility forecasting model. First, we visually examine squared ARIMA residuals for clusters, and run formal ARCH tests. Second, for each firm, we estimate nine candidate GARCH-family specs with symmetric, asymmetric, and component variance structures using different error assumptions including Normal, Student-t, skewed Student-t, normal inverse Gaussian (NIG), and Johnson’s Su (JSU) errors [@bollerslev_conditionally_1987; @fernandez_bayesian_1998; @barndorff_normal_1997; @johnson_systems_1949], compare each model by looking at fit, estimated parameter values and residuals, and run each model's forecast of 30-trading day volatility beginning Dec. 29, 2025.
 
 ## ARCH Effects
 
@@ -1240,7 +1240,7 @@ stopifnot("For Emperador, csGARCH-NIG no longer forecasts better than csGARCH-JS
             r1("csGARCH-NIG", "qlike") < r1("csGARCH-JSU", "qlike") && r30("csGARCH-NIG", "mse30") < r30("csGARCH-JSU", "mse30"))
 ```
 
-To see how good each candidate model is at predicting volatility after the data period, Table 52 shows forecast accuracy numbers for the whole 2025 trading year. The numbers are based on re‑estimation of the model parameters. Because the real conditional variance is hidden and the measures of volatility are noisy, we must be careful when we compare forecasts with different loss functions and volatility proxies, so that the rankings do not get warped by error in the proxies [@patton_volatility_2011].
+To see how good each candidate model is at predicting volatility after the data period, {{tbl:next}} shows forecast accuracy numbers for the whole 2025 trading year. The numbers are based on re‑estimation of the model parameters. Because the real conditional variance is hidden and the measures of volatility are noisy, we must be careful when we compare forecasts with different loss functions and volatility proxies, so that the rankings do not get warped by error in the proxies [@patton_volatility_2011].
 
 ```{r garch-rolling-table}
 roll_eval |>
@@ -1311,7 +1311,24 @@ var_backtest |>
             align = c("l", "l", rep("r", 8)), rule_after = nrow(garch_models), full_width = TRUE, header_width = 12)
 ```
 
-During the 2025 evaluation window, heavy‑tailed specifications match observed returns much better than normal‑innovation benchmarks. The normal‑innovation benchmarks understate tail losses and produce too many exceedances. In the selected csGARCH‑NIG models, the empirical exceedance frequencies stay close to the 5% and 1% targets for both Emperador and Ginebra San Miguel. Neither the Kupiec unconditional coverage test nor the Christoffersen conditional coverage test rejects calibration at the 5% significance level.
+```{r garch-var-facts}
+vb     <- function(tk, k, column) var_backtest[[column]][var_backtest$ticker == tk & as.character(var_backtest$key) == k]
+sel_bt <- function(tk, column) vb(tk, garch_selected[[tk]], column)      # the selected model
+nrm_bt <- function(tk, column) vb(tk, "sGARCH-N", column)                # the model with normal errors
+
+# The text says the selected models pass every test with somewhat more exceedances than expected, while the normal model
+# had fewer than expected and, for Ginebra at 5%, too few to pass; stop if that no longer holds.
+stopifnot("The value-at-risk results no longer match the text of Section 5" =
+            all(map_lgl(tickers, \(tk)
+              all(c(sel_bt(tk, "t1_uc_p"), sel_bt(tk, "t5_uc_p"), sel_bt(tk, "t1_cc_p"), sel_bt(tk, "t5_cc_p")) >= alpha) &&
+              sel_bt(tk, "t1_actual") > sel_bt(tk, "t1_expected") && sel_bt(tk, "t5_actual") > sel_bt(tk, "t5_expected") &&
+              nrm_bt(tk, "t1_actual") < nrm_bt(tk, "t1_expected") && nrm_bt(tk, "t5_actual") < nrm_bt(tk, "t5_expected"))) &&
+            nrm_bt("GSMI", "t5_uc_p") < alpha)
+```
+
+For the selected csGARCH-NIG models, neither the Kupiec unconditional coverage test nor the Christoffersen conditional coverage test rejects calibration at the 5% significance level. Their losses went beyond the value at risk somewhat more often than expected. At the 1% level, where about `r sprintf("%.1f", sel_bt("EMI", "t1_expected"))` days were expected, there were `r sel_bt("EMI", "t1_actual")` for Emperador and `r sel_bt("GSMI", "t1_actual")` for Ginebra San Miguel, and at the 5% level, against about `r sprintf("%.1f", sel_bt("EMI", "t5_expected"))` expected, there were `r sel_bt("EMI", "t5_actual")` and `r sel_bt("GSMI", "t5_actual")`.
+
+The model with normal errors did not understate risk in 2025. It had fewer exceedances than expected: `r nrm_bt("EMI", "t1_actual")` and `r nrm_bt("GSMI", "t1_actual")` at the 1% level, and `r nrm_bt("EMI", "t5_actual")` and `r nrm_bt("GSMI", "t5_actual")` at the 5% level, which means its limits were wider than necessary. For Ginebra San Miguel the 5% count is low enough for the Kupiec test to reject it (p = `r fmt_pv4(nrm_bt("GSMI", "t5_uc_p"))`). One year of data gives these tests little power to separate the models, so our preference for heavy-tailed errors rests on their much better fit over the whole sample rather than on this backtest.
 
 ```{r garch-var-figure, fig.width=9, fig.height=6, fig.cap="Daily log returns in 2025 and the one-day value at risk of the selected GARCH models at the 5% and 1% levels (monthly re-estimation; filled points: returns below the 1% value at risk)"}
 var_plot <- roll_var |>

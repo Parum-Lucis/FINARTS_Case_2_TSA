@@ -1,0 +1,3 @@
+# GitHub language statistics: count R Markdown files as R
+*.Rmd linguist-language=R
+*.rmd linguist-language=R

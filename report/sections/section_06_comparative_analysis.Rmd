@@ -1,5 +1,15 @@
 # Section 6: Comparative Analysis
 
+```{r section-6-colours}
+# Sections 6 and 7 have their own colour pairs, checked to stay apart for readers with colour-vision deficiencies
+section_palettes$compare    <- list(company = c("#00863f", "#d4579a"), heat = c("#00592a", "#eef7f1"))
+section_palettes$conclusion <- list(company = c("#9a5b13", "#1993c2"), heat = c("#6e3f0b", "#f8f1e8"))
+set_section_colours("compare")
+
+company_cols <- c("Emperador (EMI)", "Ginebra San Miguel (GSMI)")   # column headers of the side-by-side tables
+colour_of    <- function(tk) company_colours[[company_labels[[tk]]]]
+```
+
 Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
 
 ## ARIMA Results Comparison
@@ -9,14 +19,65 @@ Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor i
 Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} sed do eiusmod the ARIMA results side by side.
 
 ```{r compare-arima-table}
-tbl_placeholder(
-  caption = "ARIMA comparison of the two companies",
-  columns = c("Dimension", "Emperador", "Ginebra San Miguel"),
-  stub    = tibble(dimension = c("Model order", "Serial dependence", "Residual adequacy"))
-)
+sel_coef <- function(tk, column) {
+  robust_coefs[[column]][robust_coefs$ticker == tk & robust_coefs$role == "Selected" & robust_coefs$term == "ar1"]
+}
+resid_p <- function(tk, which_series, L) resid_lb$p[resid_lb$ticker == tk & resid_lb$series == which_series & resid_lb$lag == L]
+oos_of  <- function(tk, column) oos_eval[[column]][oos_eval$ticker == tk & oos_eval$forecast == "model"]
+
+arima_compare <- tibble(dimension = c(
+  "Selected model", "Constant term", "First-lag coefficient", "p-value (robust standard errors)", "Pattern from one day to the next",
+  "Share of daily return variance explained (%)", "Same coefficient in 2016-2020 and 2021-2025 (p-value)",
+  "Autocorrelation in returns, Ljung-Box lag 10 (p-value)", "Autocorrelation left in residuals, lag 10 (p-value)",
+  "Autocorrelation left in squared residuals, lag 10 (p-value)", "Excess kurtosis of residuals",
+  "2025 forecast error relative to predicting no change", "Better than predicting no change? (p-value)"))
+for (tk in tickers) {
+  b <- coef(arima_fits[[tk]])[["ar1"]]
+  arima_compare[[tk]] <- c(
+    selected$model[selected$ticker == tk], if (arima_mean[[tk]]) "Yes" else "No", sprintf("%+.3f", b),
+    fmt_pv4(sel_coef(tk, "ols_p")), if (b > 0) "Continuation" else "Reversal",
+    sprintf("%.2f", selected_summary$explained[selected_summary$ticker == tk]),
+    fmt_pv4(stability_tests$p[stability_tests$ticker == tk]),
+    fmt_pv4(return_lb$p[return_lb$ticker == tk & return_lb$lag == 10]),
+    fmt_pv4(resid_p(tk, "Residuals", 10)), fmt_pv4(resid_p(tk, "Squared residuals", 10)),
+    sprintf("%.2f", resid_dist$exkurt[resid_dist$ticker == tk]),
+    sprintf("%.3f", oos_of(tk, "rel_rmse")), fmt_pv4(oos_of(tk, "dm_p")))
+}
+arima_compare |>
+  fit_kable(caption = "ARIMA results of the two companies side by side, 2016 to 2025",
+            col.names = c("Dimension", company_cols), align = c("l", "r", "r"), rule_after = c(5, 7, 11), full_width = TRUE)
 ```
 
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{fig:next}} excepteur sint occaecat the first-lag coefficient of each company over the whole sample and over each half.
+
+```{r compare-arima-coef, fig.width=9, fig.height=3.6, fig.cap="First-lag autoregressive coefficient of each company, whole sample and each half (dot: least-squares estimate; line: 95% interval from heteroskedasticity-robust standard errors; dashed line: zero, no pattern)"}
+coef_periods <- map_dfr(tickers, \(tk) {
+  d <- filter(returns, ticker == tk) |> arrange(date)
+  map_dfr(c("2016-2025", halves), \(h) {
+    keep <- if (h == halves[1]) d$date < split_date else if (h == halves[2]) d$date >= split_date else rep(TRUE, nrow(d))
+    r <- d$ret[keep]
+    f <- ols_robust(r, ar_design(r, 1, arima_mean[[tk]]))
+    i <- which(names(f$coef) == "ar1")
+    tibble(ticker = tk, period = h, estimate = f$coef[[i]], se = sqrt(f$v_hc[i, i]))
+  })
+}) |>
+  mutate(series = factor(company_labels[ticker], levels = company_labels),
+         period = factor(period, levels = rev(c("2016-2025", halves))))
+
+ggplot(coef_periods, aes(estimate, period, colour = series)) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40", linewidth = 0.4) +
+  geom_errorbar(aes(xmin = estimate - 1.96 * se, xmax = estimate + 1.96 * se), orientation = "y", width = 0.18, linewidth = 0.7) +
+  geom_point(size = 3) +
+  geom_text(aes(label = sprintf("%+.3f", estimate)), vjust = -1, size = 3.2, colour = "grey15") +
+  facet_wrap(~ series, ncol = 2) +
+  scale_colour_manual(values = company_colours, guide = "none") +
+  scale_y_discrete(expand = expansion(add = c(0.5, 0.8))) +
+  labs(title = "First-lag coefficient by period", subtitle = "Above zero: moves tend to continue; below zero: moves tend to reverse",
+       x = "Coefficient on the previous day's return", y = NULL) +
+  theme_report
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
 
 ## GARCH Results Comparison
 
@@ -25,24 +86,153 @@ Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu 
 Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} ut labore the GARCH results side by side.
 
 ```{r compare-garch-table}
-tbl_placeholder(
-  caption = "GARCH comparison of the two companies",
-  columns = c("Dimension", "Emperador", "Ginebra San Miguel"),
-  stub    = tibble(dimension = c("Selected specification", "Error distribution",
-                                 "Volatility persistence", "Asymmetry"))
-)
+selected_garch <- function(tk) filter(garch_all, ticker == tk, as.character(key) == garch_selected[[tk]])
+asym_of  <- function(tk, k) filter(garch_asym, ticker == tk, as.character(key) == k)
+diag_p   <- function(tk, name, L = NULL) {
+  x <- garch_diag[garch_diag$ticker == tk & garch_diag$test == name, ]
+  if (!is.null(L)) x <- x[which(x$lag == L), ]
+  x$p[1]
+}
+backtest <- function(tk, k = garch_selected[[tk]]) var_backtest[var_backtest$ticker == tk & as.character(var_backtest$key) == k, ]
+dist_labels <- c(norm = "Normal", std = "Student-t", sstd = "Skewed Student-t", nig = "Normal inverse Gaussian", jsu = "Johnson SU")
+
+garch_compare <- tibble(dimension = c(
+  "Selected model", "Error distribution", "Short-run persistence (alpha + beta)", "Half-life of a short-run shock (trading days)",
+  "Long-run persistence (rho)", "Long-run volatility, end of 2025 (annualised, %)",
+  "Extra effect of falls, GJR model (p-value)", "Asymmetry, eGARCH model (p-value)",
+  "Volatility clustering left, ARCH-LM lag 10 (p-value)", "Sign bias test (p-value)",
+  "2025 days beyond the 5% value at risk (expected)", "2025 days beyond the 1% value at risk (expected)"))
+for (tk in tickers) {
+  s <- selected_garch(tk); v <- backtest(tk)
+  garch_compare[[tk]] <- c(
+    garch_selected[[tk]], unname(dist_labels[as.character(s$dist)]), sprintf("%.3f", s$persist), sprintf("%.1f", s$halflife),
+    sprintf("%.3f", s$rho), sprintf("%.1f", s$lr_now),
+    sprintf("%+.3f (%s)", asym_of(tk, "GJR-t")$asym_est, fmt_pv4(asym_of(tk, "GJR-t")$asym_p)),
+    sprintf("%+.3f (%s)", asym_of(tk, "eGARCH-t")$asym_est, fmt_pv4(asym_of(tk, "eGARCH-t")$asym_p)),
+    fmt_pv4(diag_p(tk, "ARCH-LM, standardized residuals", 10)),
+    fmt_pv4(diag_p(tk, "Sign bias, joint test (Engle and Ng)")),
+    sprintf("%d (%.1f)", as.integer(v$t5_actual), v$t5_expected), sprintf("%d (%.1f)", as.integer(v$t1_actual), v$t1_expected))
+}
+garch_compare |>
+  fit_kable(caption = "GARCH results of the two companies side by side (selected models, 2016 to 2025; value-at-risk counts for 2025)",
+            col.names = c("Dimension", company_cols), align = c("l", "r", "r"), rule_after = c(2, 6, 10), full_width = TRUE)
 ```
 
 Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+### How Fast a Volatility Shock Fades
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next}} sed do eiusmod how much of a sudden rise in volatility remains after each trading day.
+
+```{r compare-shock-fade, fig.width=9, fig.height=4, fig.cap="Share of a short-run volatility shock that remains after each trading day under the selected component GARCH models (points: half-life; the long-run component of the models, whose persistence is about 1, does not fade and is not shown)"}
+fade_days <- 40
+fade_info <- tibble(ticker = tickers) |>
+  mutate(persist  = map_dbl(ticker, \(tk) selected_garch(tk)$persist),
+         halflife = log(0.5) / log(persist),
+         series   = factor(company_labels[ticker], levels = company_labels))
+fade_paths <- fade_info |>
+  mutate(path = map(persist, \(p) tibble(day = 0:fade_days, left = 100 * p^(0:fade_days)))) |>
+  unnest(path)
+
+ggplot(fade_paths, aes(day, left, colour = series, linetype = series)) +
+  geom_hline(yintercept = 50, colour = "grey55", linewidth = 0.4, linetype = "dotted") +
+  geom_line(linewidth = 0.9) +
+  geom_segment(data = fade_info, aes(x = halflife, xend = halflife, y = 0, yend = 50), linewidth = 0.4, show.legend = FALSE) +
+  geom_point(data = fade_info, aes(halflife, 50), size = 3, show.legend = FALSE) +
+  # the faster company is labelled below left of its point and the slower one above right, so the labels never meet
+  geom_text(data = fade_info, aes(halflife, 50, label = sprintf("%.1f days", halflife),
+                                  hjust = if_else(halflife == min(halflife), 1.2, -0.2),
+                                  vjust = if_else(halflife == min(halflife), 1.9, -0.9)),
+            size = 3.6, colour = "grey15", show.legend = FALSE) +
+  scale_colour_manual(values = company_colours, name = NULL) +
+  scale_linetype_manual(values = setNames(c("solid", "longdash"), company_labels), name = NULL) +
+  scale_y_continuous(limits = c(0, 105), breaks = seq(0, 100, 25)) +
+  labs(title = "Fade-out of a short-run volatility shock", subtitle = "Dots mark the day on which half of the shock is gone",
+       x = "Trading days after the shock", y = "Share of the shock remaining (%)") +
+  theme_report
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{tbl:next}} excepteur sint occaecat the number of days needed for most of a shock to disappear.
+
+```{r compare-shock-fade-table}
+fade_info |>
+  transmute(company = as.character(series),
+            half = sprintf("%.1f", log(0.5) / log(persist)),
+            three_quarters = sprintf("%.1f", log(0.25) / log(persist)),
+            ninety = sprintf("%.1f", log(0.10) / log(persist))) |>
+  fit_kable(caption = "Trading days until a short-run volatility shock has faded",
+            col.names = c("Company", "Half gone", "Three quarters gone", "90% gone"),
+            align = c("l", "r", "r", "r"), full_width = TRUE)
+```
+
+Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
 
 ## Forecast Volatility Comparison
 
 <!-- Case brief IV.A: compare forecast volatility. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{fig:next}} magna aliqua the two forecast paths on one scale.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} magna aliqua the two 30-trading-day forecasts and their uncertainty.
 
-```{r compare-forecast-plot, fig.height=4, fig.cap="30-trading-day volatility forecasts of Emperador and Ginebra San Miguel"}
-fig_placeholder("EMI and GSMI forecast volatility overlay")
+```{r compare-forecast-table}
+ctx <- function(tk, column) context[[column]][context$ticker == tk]
+forecast_compare <- tibble(measure = c(
+  "Next-day forecast volatility (annualised, %)", "30-day forecast volatility (annualised, %)",
+  "Likely range of what is realised, 5th to 95th percentile (%)", "Typical 30-day volatility, 2016-2025 (median, %)",
+  "Forecast's percentile among past 30-day volatilities", "Next-day value at risk, 5% / 1% (%)",
+  "30-day value at risk, 5% / 1% (%)"))
+for (tk in tickers) {
+  forecast_compare[[tk]] <- c(
+    sprintf("%.1f", annualise(forecast_30$first[forecast_30$ticker == tk])), sprintf("%.1f", ctx(tk, "ann_30")),
+    sprintf("%.1f to %.1f", ctx(tk, "real_lo"), ctx(tk, "real_hi")), sprintf("%.1f", ctx(tk, "med")),
+    sprintf("%.0f", ctx(tk, "pct")), sprintf("%.2f / %.2f", ctx(tk, "var5_1"), ctx(tk, "var1_1")),
+    sprintf("%.2f / %.2f", ctx(tk, "var5_30"), ctx(tk, "var1_30")))
+}
+forecast_compare |>
+  fit_kable(caption = "30-trading-day volatility forecasts of the two companies from 29 December 2025",
+            col.names = c("Measure", company_cols), align = c("l", "r", "r"), full_width = TRUE)
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{fig:next}} excepteur sint occaecat the two forecast paths on one scale.
+
+```{r compare-forecast-plot, fig.width=9, fig.height=4, fig.cap="30-trading-day volatility forecasts of Emperador and Ginebra San Miguel on one scale (annualised; line: forecast; band: 5th to 95th percentile of the conditional volatility in 10,000 simulated paths)"}
+forecast_paths <- garch_forecast |>
+  left_join(sim_sigma_bands, by = c("ticker", "h")) |>
+  mutate(across(c(sigma, lo, hi), annualise),
+         series = factor(company_labels[ticker], levels = company_labels))
+
+ggplot(forecast_paths, aes(h, sigma, colour = series, fill = series)) +
+  geom_ribbon(aes(ymin = lo, ymax = hi), alpha = 0.18, colour = NA) +
+  geom_line(linewidth = 1) +
+  geom_text(data = filter(forecast_paths, h %in% c(1, 30)), aes(label = sprintf("%.1f%%", sigma)),
+            vjust = -0.8, size = 3.3, colour = "grey15") +
+  facet_wrap(~ series, ncol = 2) +
+  scale_colour_manual(values = company_colours, guide = "none") +
+  scale_fill_manual(values = company_colours, guide = "none") +
+  scale_x_continuous(breaks = c(1, 10, 20, 30), expand = expansion(add = 2)) +
+  labs(title = "Forecast volatility, next 30 trading days", x = "Trading days ahead", y = "Annualised volatility (%)") +
+  theme_report
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum. {{fig:next}} sed do eiusmod the forecasts against what happened in the first 30 trading days of 2026.
+
+```{r compare-holdout-plot, eval = holdout_available, fig.width=9, fig.height=3.2, fig.cap="Forecast and realised volatility over the first 30 trading days of 2026 (annualised, percent; bar: 5th to 95th percentile of realised volatility in 10,000 simulated paths)"}
+holdout_view <- holdout_check |>
+  mutate(series = factor(company_labels[ticker], levels = rev(company_labels)))
+holdout_points <- bind_rows(
+  holdout_view |> transmute(series, value = ann_30, what = "Forecast"),
+  holdout_view |> transmute(series, value = realised, what = "Realised in 2026"))
+
+ggplot(holdout_view, aes(y = series)) +
+  geom_segment(aes(x = real_lo, xend = real_hi, yend = series, colour = series), linewidth = 5, alpha = 0.3) +
+  geom_point(data = holdout_points, aes(x = value, shape = what), size = 4, colour = "grey10") +
+  geom_text(data = holdout_points, aes(x = value, label = sprintf("%.1f%%", value),
+                                       vjust = if_else(what == "Forecast", -1.5, 2.4)), size = 3.3, colour = "grey15") +
+  scale_colour_manual(values = company_colours, guide = "none") +
+  scale_shape_manual(values = c("Forecast" = 18, "Realised in 2026" = 16), name = NULL) +
+  scale_x_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.05))) +
+  scale_y_discrete(expand = expansion(add = 0.7)) +
+  labs(title = "What was forecast and what happened", x = "Annualised volatility (%)", y = NULL) +
+  theme_report
 ```
 
 Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.
@@ -51,7 +241,72 @@ Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium dolor
 
 <!-- Case brief IV.A: relate similarities and differences to the shared industry where reasonable, without claiming causation. -->
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. {{tbl:next}} nemo enim ipsam voluptatem what the two companies share and where they differ.
+
+```{r compare-similarities-table}
+fc <- forecast_30$ann_30[match(tickers, forecast_30$ticker)]
+b1 <- map_dbl(set_names(tickers), \(tk) coef(arima_fits[[tk]])[["ar1"]])
+hl <- set_names(fade_info$halflife, fade_info$ticker)
+tibble::tribble(
+  ~aspect, ~similar, ~detail,
+  "Return model", if (n_distinct(selected$model) == 1) "Similar" else "Different",
+    sprintf("%s for Emperador, %s for Ginebra", selected$model[selected$ticker == "EMI"], selected$model[selected$ticker == "GSMI"]),
+  "Direction of the daily pattern", if (sign(b1[["EMI"]]) == sign(b1[["GSMI"]])) "Similar" else "Different",
+    sprintf("%+.3f for Emperador, %+.3f for Ginebra", b1[["EMI"]], b1[["GSMI"]]),
+  "Volatility model", if (n_distinct(garch_selected) == 1) "Similar" else "Different",
+    sprintf("%s for both", garch_selected[["EMI"]]),
+  "Response to falls and rises", if (all(garch_asym$asym_p >= alpha)) "Similar" else "Different",
+    if (all(garch_asym$asym_p >= alpha)) "No significant asymmetry for either" else "Asymmetry significant for at least one",
+  "Speed at which shocks fade", if (abs(hl[["EMI"]] / hl[["GSMI"]] - 1) < 0.25) "Similar" else "Different",
+    sprintf("Half-life %.1f days for Emperador, %.1f for Ginebra", hl[["EMI"]], hl[["GSMI"]]),
+  "30-day volatility forecast", if (abs(diff(fc)) < 2) "Similar" else "Different",
+    sprintf("%.1f%% for Emperador, %.1f%% for Ginebra", fc[1], fc[2]),
+  "Day-to-day co-movement", if (abs(co$cor_ret) < 0.2) "Weak" else "Noticeable",
+    sprintf("Correlation of daily returns %.2f", co$cor_ret)
+) |>
+  fit_kable(caption = "Similarities and differences between Emperador and Ginebra San Miguel",
+            col.names = c("Aspect", "Verdict", "Evidence"), align = c("l", "l", "l"), full_width = TRUE)
+```
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. {{fig:next}} excepteur sint occaecat how volatile each share was in each year.
+
+```{r compare-annual-volatility, fig.width=9, fig.height=4, fig.cap="Volatility of daily log returns in each year, 2016 to 2025 (standard deviation within the year, annualised, percent)"}
+annual_vol <- returns |>
+  group_by(ticker, year = year(date)) |>
+  summarise(vol = annualise(sd(ret)), .groups = "drop") |>
+  mutate(series = factor(company_labels[ticker], levels = company_labels))
+
+ggplot(annual_vol, aes(year, vol, colour = series, shape = series)) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 3) +
+  geom_text(aes(label = sprintf("%.0f", vol), vjust = if_else(vol >= ave(vol, year), -1.1, 2)), size = 3.1,
+            colour = "grey15", show.legend = FALSE) +
+  scale_colour_manual(values = company_colours, name = NULL) +
+  scale_shape_manual(values = setNames(c(16, 17), company_labels), name = NULL) +
+  scale_x_continuous(breaks = sort(unique(annual_vol$year))) +
+  scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.12))) +
+  labs(title = "Volatility by year", x = NULL, y = "Annualised volatility (%)") +
+  theme_report
+```
+
+Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum. {{fig:next}} sed do eiusmod how closely the two shares moved together over time.
+
+```{r compare-rolling-correlation, fig.width=9, fig.height=3.6, fig.cap="Correlation of the two companies' daily returns over the previous 250 trading days on which both traded (dashed line: correlation over 2016 to 2025)"}
+corr_window <- 250
+paired_ordered <- arrange(paired, date)
+rolling_corr <- paired_ordered |>
+  mutate(correlation = zoo::rollapplyr(cbind(EMI, GSMI), corr_window, \(m) cor(m[, 1], m[, 2]), by.column = FALSE, fill = NA)) |>
+  filter(!is.na(correlation))
+
+ggplot(rolling_corr, aes(date, correlation)) +
+  geom_hline(yintercept = 0, colour = "grey50", linewidth = 0.3) +
+  geom_hline(yintercept = co$cor_ret, linetype = "dashed", colour = "grey25", linewidth = 0.4) +
+  geom_line(colour = colour_of("EMI"), linewidth = 0.7) +
+  scale_x_date(date_breaks = "1 year", date_labels = "%Y", expand = expansion(mult = 0.01)) +
+  scale_y_continuous(limits = c(min(-0.2, rolling_corr$correlation), max(0.6, rolling_corr$correlation))) +
+  labs(title = "How closely the two shares move together",
+       subtitle = "1 = always in the same direction by proportional amounts; 0 = unrelated", x = NULL, y = "Correlation") +
+  theme_report
+```
 
 Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed quia non numquam eius modi tempora incidunt ut labore et dolore magnam aliquam quaerat voluptatem.
-
